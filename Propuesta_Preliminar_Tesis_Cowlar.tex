@@ -1,0 +1,285 @@
+\documentclass[12pt,a4paper]{article}
+
+% --- PAQUETES DE IDIOMA Y CODIFICACIÓN ---
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+
+% --- MÁRGENES ESTÁNDAR UETS (2.5 cm) ---
+\usepackage[top=2.5cm, bottom=2.5cm, left=3.0cm, right=2.5cm]{geometry}
+
+% --- FORMATO DE TEXTO E INTERLINEADO ---
+\usepackage{setspace}
+\onehalfspacing % Interlineado 1.5 reglamentario
+\usepackage{parskip}
+
+% --- PAQUETES GRÁFICOS, TABLAS Y COLORES ---
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{enumitem}
+
+% Colores institucionales Salesianos Yanuncay
+\definecolor{uetsBlue}{RGB}{20, 55, 120}
+\definecolor{uetsRed}{RGB}{185, 28, 28}
+\definecolor{uetsGold}{RGB}{217, 119, 6}
+
+% --- ENCABEZADOS Y PIES DE PÁGINA ---
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small \textit{UETS --- FIP Mecatrónica | Proyecto Integrador Cowlar}}
+\lhead{\small \textit{Collar IoT para Vacas Lecheras}}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+
+% --- HIPERVÍNCULOS ---
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=uetsBlue,
+    citecolor=uetsRed,
+    urlcolor=uetsBlue
+}
+
+% ==============================================================================
+% INICIO DEL DOCUMENTO
+% ==============================================================================
+\begin{document}
+
+% ------------------------------------------------------------------------------
+% CARÁTULA OFICIAL UETS
+% ------------------------------------------------------------------------------
+\begin{titlepage}
+    \centering
+    \vspace*{0.2cm}
+    
+    {\bfseries\Large UNIDAD EDUCATIVA TÉCNICO SALESIANO\par}
+    {\bfseries\large SALESIANOS YANUNCAY --- CUENCA, ECUADOR\par}
+    \vspace{0.2cm}
+    {\color{uetsBlue}\bfseries\small ``EL TÉCNICO DEL FUTURO: ¡CÓMO NO TE VOY A QUERER!''\par}
+    
+    \vspace{0.8cm}
+    \rule{\textwidth}{1.5pt}\\[0.3cm]
+    {\bfseries\large FIGURA PROFESIONAL: MECATRÓNICA}\\[0.1cm]
+    {\bfseries\normalsize PROYECTO INTEGRADOR DE GRADO PREVIO A LA OBTENCIÓN DEL TÍTULO DE BACHILLER TÉCNICO}\\[0.2cm]
+    \rule{\textwidth}{1.5pt}
+
+    \vspace{1.0cm}
+
+    {\bfseries\large TEMA OFICIAL DEL PROYECTO:\par}
+    \vspace{0.3cm}
+    {\Large\bfseries\color{uetsBlue} ``DISEÑO E IMPLEMENTACIÓN DE UN COLLAR INTELIGENTE PARA VACAS LECHERAS MEDIANTE LA INTEGRACIÓN DE UN ACELERÓMETRO Y UN MÓDULO LORA (PROYECTO COWLAR)''\par}
+
+    \vspace{1.2cm}
+
+    \begin{flushleft}
+        \textbf{Integrantes del Proyecto (Estudiantes de Tercero de Bachillerato):}
+        \begin{itemize}[leftmargin=1.5cm, itemsep=2pt]
+            \item \textbf{Aidan David Gonzales Pasmiño} \hfill (Paralelo: 3D1 --- Mecatrónica)
+            \item \textbf{Carlos Gabriel Rodríguez Véliz} \hfill (Paralelo: 3D2 --- Mecatrónica)
+            \item \textbf{María Doménica Orellana Loja} \hfill (Paralelo: 3D1 --- Mecatrónica)
+        \end{itemize}
+        
+        \vspace{0.3cm}
+        \textbf{Organización Beneficiaria / Patrocinador:} Nova Green (Respaldo Financiero)\\
+        \textbf{Tutores Propuestos:} Ing. Rodney Sigüenza; Ing. Fabian Pesantez; Ing. Marco Carpio\\
+        \textbf{Ámbitos del Proyecto:} Cuidado de la Casa Común $\bullet$ Desarrollo Social $\bullet$ Aplicación y Des. Tecnológico\\
+        \textbf{Presupuesto Aproximado:} \$250.00 USD\\
+        \textbf{Fecha de Inscripción Oficial:} 5 de Octubre de 2026\\
+        \textbf{Fase de Entrega:} Versión Preliminar --- Primera Revisión Estudiante--Tutor
+    \end{flushleft}
+
+    \vfill
+    {\large \textbf{Cuenca --- Ecuador}\par}
+    {\bfseries Año Lectivo 2026 -- 2027\par}
+\end{titlepage}
+
+% ------------------------------------------------------------------------------
+% ÍNDICE GENERAL PRELIMINAR
+% ------------------------------------------------------------------------------
+\tableofcontents
+\newpage
+
+% ==============================================================================
+% SECCIÓN 1: INTRODUCCIÓN Y JUSTIFICACIÓN
+% ==============================================================================
+\section{Introducción y Justificación}
+
+\subsection{Contextualización de la Producción Lechera en el Ecuador}
+En el Ecuador, el sector pecuario desempeña un rol determinante en la soberanía alimentaria y en la generación de empleo para las familias del campo. De acuerdo con las estimaciones de los organismos agropecuarios nacionales, el país cuenta con una población aproximada de \textbf{1.200.000 vacas lecheras}, concentradas de manera representativa en las provincias de la Sierra ecuatoriana (incluyendo la cuenca lechera del Austro) y valles interandinos.
+
+A pesar de la importancia estratégica de la leche como producto de primera necesidad, el sector ganadero ecuatoriano adolece de un marcado rezago tecnológico y una casi nula transformación digital durante los últimos años. Mientras las industrias urbanas han adoptado masivamente la automatización y el Internet de las Cosas (IoT), en la gran mayoría de hatos ganaderos del país el pastoreo, el control de la preñez, la detección del celo, el conteo diario y la vigilancia del estado físico de los animales se siguen efectuando de forma manual, a pie o a caballo. 
+
+Esta falta de modernización tecnológica limita la productividad del productor ganadero, eleva los costos operativos por jornal y expone a las vacas lecheras a pérdidas, accidentes o enfermedades que son advertidas cuando ya han causado un deterioro significativo en la producción de leche.
+
+\subsection{Planteamiento y Diagnóstico del Problema}
+En la operación cotidiana de las haciendas de ganado bovino, los estudiantes del área de Mecatrónica han identificado los siguientes problemas concretos que motivan el presente proyecto:
+
+\begin{enumerate}[leftmargin=0.8cm]
+    \item \textbf{Monitoreo visual presencial e ineficiente:} La supervisión humana a intervalos de tiempo no permite vigilar a cada animal continuamente. Situaciones de emergencia como vacas que caen en quebradas, se enredan en cercados de alambre de púas o se aíslan por agotamiento suelen pasar desapercibidas durante horas.
+    \item \textbf{Extravío de ejemplares y abigeato:} El robo de ganado y el traspaso no controlado de linderos causan un grave perjuicio económico y patrimonial.
+    \item \textbf{Inexistencia de conectividad a internet en potreros rurales:} Las zonas de pastoreo extensivo en el campo se caracterizan por una total ausencia de señal Wi-Fi y una deficiente o nula cobertura de telefonía celular comercial (GSM/4G). Implementar rastreadores comerciales satelitales o basados en tarjetas SIM resulta inviable por su costo mensual inasumible para pequeños ganaderos y por la falta de señal en los valles aislados.
+    \item \textbf{Desconocimiento en tiempo real de la rumia y pastoreo:} La nutrición del ganado lechero depende del tiempo diario que el animal pasa con la cabeza abajo consumiendo pasto y de las horas de rumia en descanso. Sin sensores inerciales, es imposible cuantificar objetivamente alteraciones de salud o episodios febriles en el hato.
+\end{enumerate}
+
+\subsection{Justificación como Proyecto Integrador de Mecatrónica}
+Tal como consta en la Ficha de Inscripción aprobada, el presente trabajo se fundamenta como un \textbf{Proyecto Integrador (P.I.)} de la Unidad Educativa Técnico Salesiano, puesto que articula de forma sinérgica conocimientos teóricos y competencias prácticas de múltiples ramas técnicas aprendidas durante el bachillerato:
+
+\begin{itemize}[leftmargin=0.8cm]
+    \item \textbf{Electrónica Digital y Gestión Energética:} Integración y conexionado seguro del microcontrolador de alto rendimiento \textbf{ESP32-S3 (Heltec ESP32 LoRa 32 V4)} con sensores inerciales de ultrabajo consumo (acelerómetro digital ADXL345) y módulos satelitales de alta sensibilidad (GNSS Quectel L76K integrado), alimentados mediante un sistema de batería recargable de litio 1S (3.7 V / 3000 mAh) protegido con módulo BMS para evitar quemaduras por sobretensión o polaridad inversa.
+    \item \textbf{Programación y Desarrollo de Software:} Programación de la lógica del collar en C++ / MicroPython con algoritmos de clasificación de movimientos y rutinas de bajo consumo (\textit{Deep Sleep}), además de la programación del servidor web en Python para el procesamiento de tramas.
+    \item \textbf{Telecomunicaciones y Redes IoT:} Implementación del enlace inalámbrico mediante radiofrecuencia de largo alcance \textbf{LoRa (Long Range)} en la banda de \textbf{915 MHz (US915)}, enlazando el collar con un \textit{Gateway} concentrador LoRaWAN y la plataforma en la nube \textit{The Things Network} (TTN).
+    \item \textbf{Dibujo Técnico y Manufactura 3D:} Modelado tridimensional paramétrico en software CAD y fabricación aditiva mediante impresión 3D en filamento \textbf{PETG}, obteniendo carcasas herméticas e indeformables bajo la radiación solar y el lodo, montadas sobre una reata ajustable reforzada.
+    \item \textbf{Análisis de Datos y Cuidado de la Casa Común:} Monitoreo telemétrico en la aplicación web \textbf{Cowlar}, promoviendo una producción lechera eficiente, amigable con el medio ambiente y orientada a la ganadería de precisión.
+\end{itemize}
+
+\subsection{Organización Beneficiaria y Respaldo Financiero}
+El proyecto cuenta con el patrocinio y respaldo financiero de la entidad \textbf{Nova Green}, la cual asume los costos de adquisición de componentes electrónicos, baterías, filamentos de impresión 3D y equipos de radiofrecuencia, estimada en un presupuesto de aproximadamente \textbf{\$250.00 USD}.
+
+\newpage
+
+% ==============================================================================
+% SECCIÓN 2: OBJETIVOS DEL PROYECTO
+% ==============================================================================
+\section{Objetivos del Proyecto}
+
+Los objetivos del presente proyecto han sido establecidos formalmente en la Ficha de Inscripción del Proyecto Integrador, alineados a los requerimientos de titulación del área técnica:
+
+\subsection{Objetivo General}
+\begin{quote}
+    \textbf{Diseñar un collar inteligente para vacas lecheras mediante la integración de un acelerómetro y un módulo LoRa, con el fin de transmitir y comparar datos de ubicación y monitorear las alteraciones en el comportamiento de los animales.}
+\end{quote}
+
+\subsection{Objetivos Específicos}
+\begin{enumerate}[leftmargin=0.8cm]
+    \item \textbf{Investigar el comportamiento y las condiciones del ganado lechero} donde se usará el collar para definir con precisión qué parámetros cinemáticos de actividad física (pastoreo con cabeza agachada, rumia en reposo o traslados) se deben monitorear.
+    \item \textbf{Seleccionar los componentes electrónicos adecuados} (placa ESP32 con LoRa integrado, módulo GPS, acelerómetro digital y batería recargable) para asegurar que el dispositivo funcione correctamente, no se queme por sobrevoltaje y cuente con una óptima autonomía energética.
+    \item \textbf{Construir y programar el prototipo del collar} para que pueda recopilar los datos de movimiento e inclinación y la posición geográfica precisa, conectándose mediante radiofrecuencia LoRa a 915 MHz para transmitir la información hacia la estación base de la hacienda.
+    \item \textbf{Probar el funcionamiento del collar directamente con las vacas lecheras} para verificar que la transmisión de datos y el monitoreo telemétrico cumplan con lo esperado en campo real, consolidando los avances requeridos para la meta evaluativa de enero de 2027.
+\end{enumerate}
+
+\newpage
+
+% ==============================================================================
+% SECCIÓN 3: REQUERIMIENTOS TÉCNICOS DEL SISTEMA
+% ==============================================================================
+\section{Requerimientos Técnicos del Sistema}
+
+Para dar cumplimiento cabal a los requerimientos estipulados en los lineamientos de la tesis, el sistema \textbf{Cowlar} se compone de tres módulos funcionales principales:
+
+\subsection{Dispositivo Móvil (Collar Inteligente)}
+\begin{itemize}[leftmargin=0.8cm]
+    \item \textbf{Carcasa física e instalación mecánica:} La envoltura del collar es diseñada a medida y fabricada en impresión 3D con filamento \textbf{PETG} de 1.75 mm. Este material termoplástico soporta temperaturas de hasta $80^\circ\text{C}$ bajo el sol sin sufrir ablandamiento, a diferencia del PLA común. El gabinete cuenta con junta de silicona, cierre atornillado con tornillos de acero inoxidable M3 y pasadores que se ajustan a una reata de nylon reforzada de 50 mm (2 pulgadas) con hebilla de trinquete metálica.
+    \item \textbf{Sensores Integrados:}
+    \begin{itemize}
+        \item \textit{Módulo GNSS Satelital (Quectel L76K Integrado):} Receptor GNSS multiconstelación integrado en la placa Heltec con antena cerámica de alta ganancia para registrar la latitud y longitud satelital con una precisión inferior a 2.5 metros, comunicándose por interfaz serial UART (9600 baudios) directamente con el ESP32-S3.
+        \item \textit{Acelerómetro Digital de 3 Ejes (Analog Devices ADXL345 / GY-291):} Conectado por bus I2C nativo a 3.3 V (GPIO 41 SDA y GPIO 42 SCL). Con una resolución de 13 bits y un consumo ultrabajo de apenas $40\ \mu\text{A}$ en modo de medición, calcula la aceleración tridimensional y el ángulo de inclinación del cuello (\textit{pitch}):
+        \begin{equation}
+            \text{Pitch} = \arctan\left(\frac{A_y}{\sqrt{A_x^2 + A_z^2}}\right) \times \frac{180}{\pi}
+        \end{equation}
+        Un valor de $\text{Pitch} \le -22^\circ$ clasifica el estado como \textbf{Pastando} (cabeza agachada comiendo pasto), mientras que valores entre $-18^\circ$ y $+15^\circ$ con vibración rítmica clasifican el estado como \textbf{Rumia}.
+    \end{itemize}
+    \item \textbf{Transmisión de Radio y Gestión Energética:}
+    \begin{itemize}
+        \item \textit{Microcontrolador LoRa:} Placa de desarrollo \textbf{Heltec ESP32 LoRa 32 V4} equipada con procesador ESP32-S3 de doble núcleo a 240 MHz, pantalla OLED y transceptor Semtech SX1262 a \textbf{915 MHz} con potencia de salida de hasta $+27\text{ dBm}$, garantizando una cobertura que supera holgadamente los 100 metros lineales requeridos (con alcance comprobado de varios kilómetros en campo abierto).
+        \item \textit{Alimentación Recargable Segura:} Batería de litio monocelda \textbf{1S 3.7 V} (celda industrial 18650 de 3000 mAh protegida con BMS). El microcontrolador ejecuta el modo de suspensión profunda (\textit{Deep Sleep}), consumiendo tan solo $25\ \mu\text{A}$ mientras duerme y despertando periódicamente para emitir el paquete LoRa, logrando una autonomía teórica de hasta \textbf{60 días}.
+    \end{itemize}
+\end{itemize}
+
+\subsection{Estación Receptora (Gateway LoRaWAN)}
+\begin{itemize}[leftmargin=0.8cm]
+    \item \textbf{Receptor Multipunto LoRa:} Dispositivo concentrador industrial de 8 canales \textbf{Heltec HT-M7603 (US915)}, basado en el procesador MT7628 con conectividad dual WiFi/Ethernet y soporte LoRaWAN clases A y C, ubicado de forma fija bajo techo en la casa de hacienda.
+    \item \textbf{Conexión a la Red y Protocolo MQTT:} Conectado a la red de la hacienda mediante cable Ethernet o enlace Wi-Fi, reenviando los paquetes hacia los servidores en la nube de \textbf{The Things Network (TTN)}, la cual canaliza la telemetría en tiempo real hacia la plataforma Cowlar mediante el protocolo de mensajería ligera \textbf{MQTT} (puerto seguro 8883).
+\end{itemize}
+
+\subsection{Plataforma de Software (Cowlar)}
+\begin{itemize}[leftmargin=0.8cm]
+    \item \textbf{Mapa Satelital en Vivo:} Panel web desarrollado en HTML5/CSS3/JavaScript con librería \textit{Leaflet.js}, que visualiza el potrero y la ubicación geográfica de las vacas en tiempo real con marcadores interactivos.
+    \item \textbf{Geocerca Virtual Dinámica:} Función cartográfica para delimitar el potrero seguro de pastoreo ($100 \times 100\text{ m}$).
+    \item \textbf{Sistema Automatizado de Alertas:} Notificaciones acústicas y visuales en pantalla en el instante en que el animal cruza el límite de la geocerca, o cuando la batería desciende por debajo de 3.3 V ($20\%$).
+\end{itemize}
+
+\newpage
+
+% ==============================================================================
+% SECCIÓN 4: ENTREGABLES Y CRONOGRAMA DE REVISIÓN INSTITUCIONAL
+% ==============================================================================
+\section{Entregables del Proyecto y Plan de Evaluación}
+
+\subsection{Entregables Formales}
+\begin{enumerate}[leftmargin=0.8cm]
+    \item \textbf{Repositorio de Código en GitHub:} Contendrá el firmware en C++ para el ESP32 Heltec V3 (\texttt{Cowlar\_Node.ino}), el servidor backend en Python (\texttt{server.py}), la base de datos SQLite (\texttt{cowlar.db}) y el decodificador de tramas Javascript para TTN.
+    \item \textbf{Documentación Técnica y Diagramas en PDF:} Compendio detallado que incluirá los diagramas esquemáticos electrónicos, el conexionado de pines entre módulos y los planos tridimensionales de la carcasa en formato CAD/STL.
+\end{enumerate}
+
+\subsection{Cronograma de Seguimiento y Revisiones UETS}
+En concordancia con los Anexos D, E, G y H del reglamento de Proyectos Integradores de la Unidad Educativa Técnico Salesiano, el avance del grupo se rige según el cronograma quincenal sintetizado en la Tabla \ref{tab:cronograma_uets}:
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l p{4.5cm} X}
+\toprule
+\textbf{Fecha} & \textbf{Fase / Hito Institucional} & \textbf{Evidencia Entregable al Tutor} \\
+\midrule
+5 de octubre de 2026 & Anexo A: Ficha de Inscripción & Registro oficial del tema, integrantes y patrocinio de Nova Green. \\
+\addlinespace
+26 de octubre de 2026 & Revisión Quincenal 1 & Planteamiento del problema, necesidad y alcance técnico del collar. \\
+\addlinespace
+9 de noviembre de 2026 & Revisión Quincenal 2 & Entrega de propuesta preliminar en LaTeX y lista de compras verificada. \\
+\addlinespace
+23 de noviembre de 2026 & Revisión Quincenal 3 & Pruebas en protoboard: lectura I2C del acelerómetro ADXL345 y GNSS L76 en consola. \\
+\addlinespace
+7 de diciembre de 2026 & Revisión Quincenal 4 & Comunicación inalámbrica LoRa 915 MHz verificando cobertura en el colegio. \\
+\addlinespace
+Semana 12 de enero de 2027 & \textbf{Anexo E: Evaluación del 25\%} & \textbf{Primera Sustentación Institucional:} Demostración de sensores y LoRa ante el tribunal docente. \\
+\addlinespace
+Semana 15 de febrero de 2027 & Predefensa Técnica & Presentación del collar ensamblado en su carcasa 3D de PETG y app Cowlar. \\
+\addlinespace
+15 de marzo de 2027 & \textbf{Anexo G: Evaluación del 60\%} & Evidencias fotográficas y registros telemétricos de pruebas de campo en la hacienda con vacas reales. \\
+\addlinespace
+Semana 10 de mayo de 2027 & \textbf{Anexo H: Defensa Final de Grado} & \textbf{Sustentación Final de Titulación:} Exposición del producto al 100\% operativo ante el jurado calificador. \\
+\bottomrule
+\end{tabularx}
+\caption{Cronograma de seguimiento y evaluación del Proyecto Integrador Cowlar (UETS).}
+\label{tab:cronograma_uets}
+\end{table}
+
+\newpage
+
+% ==============================================================================
+% SECCIÓN 5: ANEXOS INSTITUCIONALES UETS
+% ==============================================================================
+\section{Anexo Documental Institucional}
+
+\subsection*{Extracto Oficial de la Ficha de Inscripción (Anexo A --- UETS)}
+\begin{center}
+\begin{tabular}{|p{4.2cm}|p{10.8cm}|}
+\hline
+\textbf{TEMA:} & Diseño de collar para vacas lecheras (Cowlar) \\ \hline
+\textbf{ÁMBITOS:} & [X] Cuidado de la Casa Común \quad [X] Desarrollo Social \quad [X] Aplicación y Des. Tecnológico \\ \hline
+\textbf{FECHA DE PRESENTACIÓN:} & 5 de Octubre de 2026 \\ \hline
+\textbf{INTEGRANTES:} & 1. Aidan David Gonzales Pasmiño (3D1 Mecatrónica)\newline 2. Carlos Gabriel Rodríguez Véliz (3D2 Mecatrónica)\newline 3. María Doménica Orellana Loja (3D1 Mecatrónica) \\ \hline
+\textbf{BENEFICIARIO:} & Nova Green (Responsable del respaldo financiero de los gastos) \\ \hline
+\textbf{PRESUPUESTO APROX.:} & \$250.00 USD \\ \hline
+\textbf{TUTORES PROPUESTOS:} & Rodney Sigüenza; Fabian Pesantez; Marco Carpio \\ \hline
+\end{tabular}
+\end{center}
+
+\vspace{1.0cm}
+\begin{center}
+    \begin{tabular}{ccc}
+        \rule{4.5cm}{0.4pt} & \hspace{1.5cm} & \rule{4.5cm}{0.4pt} \\
+        \textbf{Aidan Gonzales Pasmiño} & & \textbf{Carlos Rodríguez Véliz} \\
+        Estudiante 3D1 Mecatrónica & & Estudiante 3D2 Mecatrónica \\[1.0cm]
+        \rule{4.5cm}{0.4pt} & & \rule{4.5cm}{0.4pt} \\
+        \textbf{María Doménica Orellana} & & \textbf{Docente Tutor del P.I.} \\
+        Estudiante 3D1 Mecatrónica & & FIP Mecatrónica --- UETS \\
+    \end{tabular}
+\end{center}
+
+\end{document}

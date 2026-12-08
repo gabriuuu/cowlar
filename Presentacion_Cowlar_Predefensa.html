@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cowlar · Predefensa Mecatrónica — UETS Salesianos Yanuncay</title>
+  <style>
+    :root {
+      --bg-deep: #091322;
+      --bg-panel: #101f35;
+      --bg-card: rgba(17, 33, 56, 0.86);
+      --border-soft: rgba(56, 189, 248, 0.22);
+      --border-green: rgba(16, 185, 129, 0.34);
+      --cyan: #22d3ee;
+      --cyan-dim: #0891b2;
+      --green: #10b981;
+      --green-light: #34d399;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --cream: #f8fafc;
+      --muted: #94a3b8;
+      --uets-blue: #143778;
+      --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Roboto", sans-serif;
+      --font-mono: "Cascadia Code", "Consolas", "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #050b14;
+      color: var(--cream);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Fondo decorativo mecánico + manchas sutiles estilo Holstein */
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 16px 64px 16px;
+      background:
+        radial-gradient(circle at 12% 18%, rgba(16, 185, 129, 0.14), transparent 40%),
+        radial-gradient(circle at 88% 82%, rgba(34, 211, 238, 0.14), transparent 45%),
+        linear-gradient(135deg, #060d18 0%, #0b192c 55%, #091d1d 100%);
+    }
+
+    /* Contenedor 16:9 responsivo */
+    .deck-frame {
+      position: relative;
+      width: min(96vw, calc((100vh - 84px) * 16 / 9));
+      height: min(calc(100vh - 84px), calc(96vw * 9 / 16));
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+      background: var(--bg-deep);
+    }
+
+    /* Patrón sutil de pistas PCB */
+    .pcb-grid {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.12;
+      background-image:
+        linear-gradient(to right, rgba(34, 211, 238, 0.25) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(34, 211, 238, 0.25) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 36px 46px 32px 46px;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      animation: fadeSlide 0.28s ease-out;
+      overflow: hidden;
+    }
+
+    .slide.active {
+      display: flex;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Header superior de cada slide */
+    .slide-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      z-index: 2;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      padding-bottom: 12px;
+    }
+
+    .slide-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .cow-badge-mini {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: var(--green-light);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .speaker-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      background: rgba(8, 145, 178, 0.16);
+      color: #a5f3fc;
+    }
+
+    .speaker-pill.domenica {
+      border-color: rgba(244, 114, 182, 0.45);
+      background: rgba(236, 72, 153, 0.14);
+      color: #fbcfe8;
+    }
+    .speaker-pill.carlos {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(14, 165, 233, 0.16);
+      color: #bae6fd;
+    }
+    .speaker-pill.aidan {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(16, 185, 129, 0.16);
+      color: #a7f3d0;
+    }
+
+    .slide-title-wrap {
+      margin-top: 10px;
+      margin-bottom: 12px;
+      z-index: 2;
+    }
+
+    .slide-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 4px;
+    }
+
+    h1.hero-title {
+      font-size: clamp(34px, 4.4vw, 54px);
+      line-height: 1.04;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      background: linear-gradient(95deg, #ffffff 10%, #67e8f9 60%, #34d399 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    h2.slide-title {
+      font-size: clamp(22px, 2.5vw, 31px);
+      font-weight: 800;
+      line-height: 1.15;
+      color: #ffffff;
+    }
+
+    h2.slide-title span.accent {
+      color: var(--green-light);
+    }
+
+    .slide-body {
+      flex: 1;
+      display: grid;
+      gap: 20px;
+      align-items: stretch;
+      z-index: 2;
+      min-height: 0;
+    }
+
+    .cols-2 { grid-template-columns: 1.08fr 0.92fr; }
+    .cols-2-equal { grid-template-columns: 1fr 1fr; }
+    .cols-2-wide-left { grid-template-columns: 1.28fr 0.72fr; }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 16px 18px;
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .card.green {
+      border-color: var(--border-green);
+      background: rgba(12, 34, 34, 0.78);
+    }
+
+    .card-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .card-grid-4 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 14px;
+      height: 100%;
+    }
+
+    .feature-card {
+      background: rgba(15, 29, 49, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 14px;
+      padding: 15px 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .feature-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+      background: linear-gradient(180deg, var(--cyan), var(--green));
+    }
+
+    .feature-card.warn::before {
+      background: linear-gradient(180deg, #f59e0b, #ef4444);
+    }
+
+    .feature-icon {
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .feature-title {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .feature-text {
+      font-size: 13px;
+      line-height: 1.42;
+      color: #cbd5e1;
+    }
+
+    /* Imágenes integradas */
+    .art-frame {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: #081220;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .art-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .art-caption {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 10px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: rgba(7, 15, 28, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      font-size: 11.5px;
+      color: #e2e8f0;
+      backdrop-filter: blur(6px);
+    }
+
+    /* Portada específica */
+    .hero-subtitle {
+      font-size: clamp(15px, 1.55vw, 18px);
+      color: #cbd5e1;
+      line-height: 1.45;
+      margin-top: 10px;
+      max-width: 95%;
+    }
+
+    .team-chips {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .team-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 14px;
+      border-radius: 11px;
+      background: rgba(15, 31, 53, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      font-size: 13.5px;
+    }
+
+    .team-chip strong { color: #ffffff; }
+    .team-chip span.role {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--cyan);
+      background: rgba(34, 211, 238, 0.12);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .meta-tag {
+      font-size: 12px;
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      color: #a7f3d0;
+      font-weight: 600;
+    }
+
+    /* Arquitectura 5 etapas */
+    .arch-flow {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .arch-step {
+      background: rgba(14, 29, 49, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 13px;
+      padding: 12px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+    }
+
+    .arch-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--cyan), var(--green));
+      color: #06121e;
+    }
+
+    .arch-step h4 {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .arch-step p {
+      font-size: 11.5px;
+      line-height: 1.38;
+      color: #cbd5e1;
+    }
+
+    .arch-tag {
+      margin-top: auto;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--cyan);
+      background: rgba(34, 211, 238, 0.1);
+      padding: 3px 7px;
+      border-radius: 6px;
+      width: fit-content;
+    }
+
+    /* Tabla de costos */
+    table.bom-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.2px;
+    }
+
+    table.bom-table th {
+      text-align: left;
+      padding: 7px 9px;
+      background: rgba(34, 211, 238, 0.14);
+      color: #a5f3fc;
+      font-weight: 700;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    table.bom-table td {
+      padding: 6.5px 9px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.13);
+      color: #e2e8f0;
+    }
+
+    table.bom-table tr.total-row td {
+      border-top: 2px solid var(--green);
+      border-bottom: none;
+      font-weight: 800;
+      font-size: 13.5px;
+      color: #ffffff;
+      background: rgba(16, 185, 129, 0.16);
+    }
+
+    .num { text-align: right; font-family: var(--font-mono); }
+
+    /* Barras de presupuesto */
+    .bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+    .bar-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .bar-track {
+      height: 11px;
+      background: rgba(148, 163, 184, 0.15);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    /* Mockup App Cowlar */
+    .app-mock {
+      background: #0b1412;
+      border: 1px solid rgba(16, 185, 129, 0.36);
+      border-radius: 14px;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .app-mock-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .map-mock {
+      position: relative;
+      height: 155px;
+      border-radius: 10px;
+      background:
+        radial-gradient(circle at 30% 45%, rgba(16, 185, 129, 0.22), transparent 55%),
+        linear-gradient(135deg, #102a1d 0%, #143627 100%);
+      border: 1px solid rgba(52, 211, 153, 0.25);
+      overflow: hidden;
+    }
+    .geofence-box {
+      position: absolute;
+      inset: 18px 28px;
+      border: 2px dashed rgba(34, 211, 238, 0.8);
+      border-radius: 8px;
+      background: rgba(34, 211, 238, 0.06);
+    }
+    .geofence-label {
+      position: absolute;
+      top: 5px;
+      left: 8px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: #a5f3fc;
+      background: rgba(6, 16, 24, 0.78);
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+
+    /* Clasificación Pitch badges */
+    .state-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(15, 29, 49, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 12.5px;
+    }
+    .state-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Timeline */
+    .timeline-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .tl-item {
+      display: grid;
+      grid-template-columns: 112px 1fr;
+      gap: 12px;
+      align-items: center;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(15, 29, 49, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+    }
+    .tl-date {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+
+    /* Footer de slide */
+    .slide-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding-top: 10px;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
+      z-index: 2;
+    }
+
+    /* Barra de controles inferior */
+    .controls-bar {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(9, 19, 34, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 7px 14px;
+      border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      z-index: 50;
+      backdrop-filter: blur(10px);
+    }
+
+    .ctrl-btn {
+      background: rgba(30, 58, 95, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: #f8fafc;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(34, 211, 238, 0.22);
+      border-color: var(--cyan);
+    }
+
+    .ctrl-btn.active {
+      background: rgba(16, 185, 129, 0.28);
+      border-color: var(--green-light);
+      color: #a7f3d0;
+    }
+
+    .slide-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 6px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: rgba(148, 163, 184, 0.35);
+      cursor: pointer;
+      transition: transform 0.15s, background 0.15s;
+    }
+    .dot.active {
+      background: var(--cyan);
+      transform: scale(1.25);
+    }
+
+    .timer-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #a7f3d0;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      cursor: pointer;
+    }
+
+    /* Cajón de notas / guion del presentador */
+    .notes-drawer {
+      position: fixed;
+      right: 20px;
+      bottom: 66px;
+      width: min(440px, 92vw);
+      max-height: 56vh;
+      overflow-y: auto;
+      background: rgba(8, 16, 30, 0.96);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+      z-index: 60;
+      display: none;
+    }
+    .notes-drawer.open { display: block; }
+    .notes-drawer h4 {
+      font-size: 13px;
+      color: var(--cyan);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .notes-drawer p {
+      font-size: 13px;
+      line-height: 1.52;
+      color: #e2e8f0;
+      white-space: pre-line;
+    }
+
+    /* Modo impresión PDF 16:9 */
+    @page {
+      size: 13.333in 7.5in;
+      margin: 0;
+    }
+
+    @media print {
+      html, body {
+        width: 13.333in;
+        height: auto;
+        overflow: visible;
+        background: #091322 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .stage {
+        display: block;
+        width: 100%;
+        height: auto;
+        padding: 0;
+        background: none;
+      }
+      .deck-frame {
+        width: 13.333in;
+        height: auto;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        overflow: visible;
+      }
+      .slide {
+        position: relative !important;
+        display: flex !important;
+        width: 13.333in;
+        height: 7.5in;
+        page-break-after: always;
+        break-after: page;
+        background: linear-gradient(135deg, #060d18 0%, #0b192c 55%, #091d1d 100%) !important;
+      }
+      .controls-bar, .notes-drawer {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="deck-frame" id="deck">
+    <div class="pcb-grid"></div>
+
+    <!-- =========================================================
+         DIAPOSITIVA 1: PORTADA (María Doménica · 0:30)
+         ========================================================= -->
+    <section class="slide active" data-title="1 · Portada" data-speaker="María Doménica · 0:30"
+      data-notes="«Buenos días. Somos Aidan Gonzales, Carlos Rodríguez y María Doménica Orellana, estudiantes de Tercero de Bachillerato en Mecatrónica de la Unidad Educativa Técnico Salesiano Yanuncay. Hoy presentamos Cowlar, un collar inteligente para vacas lecheras que permite saber dónde están y qué están haciendo, incluso en potreros sin internet.»">
+      <div class="slide-top">
+        <div class="slide-brand">
+          <span class="cow-badge-mini">🐄 FIP MECATRÓNICA</span>
+          <span>Unidad Educativa Técnico Salesiano · Salesianos Yanuncay</span>
+        </div>
+        <div class="speaker-pill domenica">🎤 Expone: María Doménica · 0:30</div>
+      </div>
+
+      <div class="slide-body cols-2" style="margin-top: 12px;">
+        <div style="display:flex; flex-direction:column; justify-content:center;">
+          <div class="slide-kicker">Proyecto Integrador de Grado · Predefensa</div>
+          <h1 class="hero-title">COWLAR</h1>
+          <p class="hero-subtitle">
+            Collar inteligente con <strong>acelerómetro y módulo LoRa (915 MHz)</strong> para localizar vacas lecheras y monitorear su comportamiento en potreros sin internet.
+          </p>
+
+          <div class="team-chips">
+            <div class="team-chip">
+              <span><strong>María Doménica Orellana Loja</strong> · 3D1</span>
+              <span class="role">1. Problema y Objetivos</span>
+            </div>
+            <div class="team-chip">
+              <span><strong>Carlos Gabriel Rodríguez Véliz</strong> · 3D2</span>
+              <span class="role">2. Diseño Técnico y Costos</span>
+            </div>
+            <div class="team-chip">
+              <span><strong>Aidan David Gonzales Pasmiño</strong> · 3D1</span>
+              <span class="role">3. Software, Avance y Cierre</span>
+            </div>
+          </div>
+
+          <div class="meta-strip">
+            <span class="meta-tag">🤝 Patrocinio: Nova Green</span>
+            <span class="meta-tag">👨‍🏫 Tutores: Ing. Sigüenza · Ing. Pesantez · Ing. Carpio</span>
+            <span class="meta-tag">📍 Cuenca, Ecuador · 2026–2027</span>
+          </div>
+        </div>
+
+        <div class="art-frame">
+          <img src="slides_assets/cowlar_hero.jpg" alt="Vaquita lechera con collar inteligente LoRa y circuitos de mecatrónica" />
+          <div class="art-caption">
+            ⚡ Integración mecatrónica: electrónica ESP32 + radio LoRa 915 MHz + carcasa 3D PETG + telemetría web.
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Cowlar · Monitoreo Bovino Inteligente</span>
+        <span>Diapositiva 1 / 7</span>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         DIAPOSITIVA 2: EL PROBLEMA (María Doménica · 1:15)
+         ========================================================= -->
+    <section class="slide" data-title="2 · El problema" data-speaker="María Doménica · 1:15"
+      data-notes="«En la ganadería de la Sierra, gran parte del monitoreo se hace a pie o a caballo. Eso tiene cuatro consecuencias.
+
+Primero, una vaca que cae, se enreda en alambre o se aísla puede pasar horas sin que nadie lo note. Segundo, el extravío y el abigeato causan pérdidas económicas directas. Tercero, los potreros no tienen Wi-Fi ni cobertura celular confiable, y los rastreadores con tarjeta SIM cobran cada mes, algo difícil de pagar para un ganadero pequeño. Y cuarto, hoy no se mide el tiempo de pastoreo y de rumia, que son señales de la salud del animal.»
+
+Transición: «Con esto claro, pasamos a qué queremos lograr.»">
+      <div class="slide-top">
+        <div class="slide-brand">
+          <span class="cow-badge-mini">🐄 CONTEXTO GANADERO</span>
+          <span>Sierra Ecuatoriana · ~1.2 millones de vacas lecheras</span>
+        </div>
+        <div class="speaker-pill domenica">🎤 Expone: María Doménica · 1:15</div>
+      </div>
+
+      <div class="slide-title-wrap">
+        <div class="slide-kicker">Diagnóstico de campo</div>
+        <h2 class="slide-title">El Problema: <span class="accent">monitoreo a pie o a caballo</span></h2>
+      </div>
+
+      <div class="slide-body cols-2-wide-left">
+        <div class="card-grid-4">
+          <div class="feature-card warn">
+            <div class="feature-icon">⚠️</div>
+            <div class="feature-title">1. Emergencias sin aviso</div>
+            <div class="feature-text">Una vaca que cae en quebrada, se enreda en alambre de púas o se aísla puede pasar horas sin ser vista.</div>
+          </div>
+
+          <div class="feature-card warn">
+            <div class="feature-icon">🚨</div>
+            <div class="feature-title">2. Extravío y abigeato</div>
+            <div class="feature-text">Cruce no controlado de linderos o robo de ganado generan pérdidas económicas directas al productor.</div>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">📵</div>
+            <div class="feature-title">3. Potreros sin conectividad</div>
+            <div class="feature-text">No hay Wi-Fi ni señal celular estable; los rastreadores con tarjeta SIM cobran mensualidades difíciles de costear.</div>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">🩺</div>
+            <div class="feature-title">4. Salud sin métricas</div>
+            <div class="feature-text">No se cuantifica el tiempo diario de <strong>pastoreo</strong> y <strong>rumia</strong>, indicadores tempranos de enfermedad o fiebre.</div>
+          </div>
+        </div>
+
+        <div class="art-frame">
+          <img src="slides_assets/potrero_lora.jpg" alt="Vacas Holstein pastando en potrero andino conectadas por radio LoRa hacia la casa de hacienda" />
+          <div class="art-caption">
+            📡 Solución propuesta: llevar los datos desde el potrero aislado hasta la hacienda mediante radio LoRa, sin pagar datos móviles.
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Parte 1 · Presentación del problema</span>
+        <span>Diapositiva 2 / 7</span>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         DIAPOSITIVA 3: OBJETIVOS (María Doménica · 1:15)
+         ========================================================= -->
+    <section class="slide" data-title="3 · Objetivos" data-speaker="María Doménica · 1:15"
+      data-notes="«Nuestro objetivo general es diseñar un collar inteligente que integre un acelerómetro y un módulo LoRa, para transmitir la ubicación y detectar cambios de comportamiento en vacas lecheras.
+
+Para lograrlo tenemos cuatro objetivos específicos: investigar el comportamiento del ganado y qué parámetros medir, seleccionar componentes seguros y con buena autonomía, construir y programar el prototipo con enlace LoRa a 915 MHz, y probarlo con vacas en campo real.»
+
+Transición: «Carlos les explica cómo funciona el sistema.»">
+      <div class="slide-top">
+        <div class="slide-brand">
+          <span class="cow-badge-mini">🎯 PROPÓSITO DEL PROYECTO</span>
+          <span>Ficha de Inscripción · FIP Mecatrónica</span>
+        </div>
+        <div class="speaker-pill domenica">🎤 Expone: María Doménica · 1:15</div>
+      </div>
+
+      <div class="slide-title-wrap">
+        <div class="slide-kicker">Alcance del Proyecto Integrador</div>
+        <h2 class="slide-title">Objetivos: <span class="accent">de la idea al potrero real</span></h2>
+      </div>
+
+      <div class="slide-body" style="grid-template-rows: auto 1fr; gap: 14px;">
+        <div class="card green" style="padding: 15px 22px; flex-direction: row; align-items: center; gap: 18px;">
+          <div style="font-size: 36px;">🐮</div>
+          <div>
+            <div style="font-size: 11.5px; font-weight: 800; color: var(--green-light); text-transform: uppercase; letter-spacing: 0.08em;">Objetivo General</div>
+            <div style="font-size: 16px; font-weight: 700; color: #ffffff; line-height: 1.38; margin-top: 3px;">
+              Diseñar un collar inteligente que integre un <strong>acelerómetro</strong> y un <strong>módulo LoRa</strong> para transmitir la ubicación y detectar cambios de comportamiento en vacas lecheras.
+            </div>
+          </div>
+        </div>
+
+        <div class="card-grid-2" style="gap: 14px;">
+          <div class="feature-card">
+            <div class="feature-icon">1️⃣ 🐄</div>
+            <div class="feature-title">Investigar comportamiento bovino</div>
+            <div class="feature-text">Definir los parámetros cinemáticos clave a medir: pastoreo con cabeza agachada, rumia en reposo, descanso y traslados.</div>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">2️⃣ 🔋</div>
+            <div class="feature-title">Seleccionar componentes seguros</div>
+            <div class="feature-text">Elegir hardware de bajo consumo con protección eléctrica (BMS, 3.3 V) y alta autonomía para trabajo continuo.</div>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">3️⃣ 📡</div>
+            <div class="feature-title">Construir y programar el prototipo</div>
+            <div class="feature-text">Integrar sensores, firmware con <em>Deep Sleep</em>, carcasa 3D PETG y enlace LoRa a <strong>915 MHz</strong> hacia la hacienda.</div>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">4️⃣ 🌾</div>
+            <div class="feature-title">Probar con vacas en campo real</div>
+            <div class="feature-text">Validar cobertura de radio, resistencia mecánica y clasificación de postura directamente en potrero real.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Transición → Carlos presenta la arquitectura técnica</span>
+        <span>Diapositiva 3 / 7</span>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         DIAPOSITIVA 4: ARQUITECTURA (Carlos · 2:00)
+         ========================================================= -->
+    <section class="slide" data-title="4 · Arquitectura" data-speaker="Carlos · 2:00"
+      data-notes="«El sistema tiene cinco etapas. La primera es el collar: una placa Heltec ESP32 LoRa 32 V4, que ya trae GPS integrado, más un acelerómetro ADXL345 que mide la inclinación y el movimiento del cuello.
+
+La segunda es el enlace LoRa a 915 MHz, una tecnología de radio de largo alcance que no necesita internet ni cobertura celular en el potrero.
+
+La tercera es el gateway, un Heltec HT-M7603, que se ubica en la casa de la hacienda y recibe los datos de los collares. La cuarta es The Things Network, la red LoRaWAN que recibe esos datos, y la quinta es nuestra aplicación Cowlar, donde se ven el mapa y las alertas.
+
+[Nota para Carlos: tengan lista la respuesta sobre cómo funciona si la casa tampoco tiene internet (enlace local por MQTT hacia el servidor Cowlar).]»">
+      <div class="slide-top">
+        <div class="slide-brand">
+          <span class="cow-badge-mini">⚙️ INGENIERÍA MECATRÓNICA</span>
+          <span>Arquitectura Hardware · Radio · Nube</span>
+        </div>
+        <div class="speaker-pill carlos">🎤 Expone: Carlos · 2:00</div>
+      </div>
+
+      <div class="slide-title-wrap">
+        <div class="slide-kicker">Flujo de telemetría en 5 etapas</div>
+        <h2 class="slide-title">Arquitectura del Sistema <span class="accent">Cowlar</span></h2>
+      </div>
+
+      <div class="slide-body" style="grid-template-rows: auto 1fr; gap: 14px;">
+        <div class="arch-flow">
+          <div class="arch-step">
+            <div class="arch-num">1</div>
+            <h4>Collar Inteligente</h4>
+            <p><strong>Heltec ESP32 LoRa 32 V4</strong> (GPS integrado) + acelerómetro <strong>ADXL345</strong> + batería 18650.</p>
+            <span class="arch-tag">I2C · UART · 3.7V</span>
+          </div>
+
+          <div class="arch-step">
+            <div class="arch-num">2</div>
+            <h4>Enlace LoRa 915 MHz</h4>
+            <p>Radiofrecuencia de largo alcance y ultrabajo consumo. <strong>Sin Wi-Fi ni tarjeta SIM</strong> en el potrero.</p>
+            <span class="arch-tag">US915 · ARCOTEL</span>
+          </div>
+
+          <div class="arch-step">
+            <div class="arch-num">3</div>
+            <h4>Gateway Hacienda</h4>
+            <p>Concentrador <strong>Heltec HT-M7603</strong> de 8 canales instalado en la casa de hacienda.</p>
+            <span class="arch-tag">Ethernet / Wi-Fi</span>
+          </div>
+
+          <div class="arch-step">
+            <div class="arch-num">4</div>
+            <h4>The Things Network</h4>
+            <p>Servidor LoRaWAN que decodifica las tramas binarias y reenvía los datos en tiempo real.</p>
+            <span class="arch-tag">Webhook / MQTT</span>
+          </div>
+
+          <div class="arch-step" style="border-color: rgba(16,185,129,0.45);">
+            <div class="arch-num">5</div>
+            <h4>App Web Cowlar</h4>
+            <p>Mapa satelital en vivo, geocerca del potrero, estado de postura y alertas automáticas.</p>
+            <span class="arch-tag">Dashboard Local</span>
+          </div>
+        </div>
+
+        <div class="cols-2" style="display:grid; gap: 16px;">
+          <div class="art-frame" style="height: 225px;">
+            <img src="slides_assets/collar_mecatronica.jpg" alt="Vista isometrica mecatrónica del collar Cowlar con carcasa PETG, ESP32 LoRa, antena, ADXL345 y batería 18650" />
+            <div class="art-caption">
+              🧩 Diseño mecatrónico: doble nivel con batería 18650 abajo como contrapeso pendular y electrónica sellada arriba.
+            </div>
+          </div>
+
+          <div class="card" style="justify-content: space-between; gap: 10px;">
+            <div>
+              <div style="font-size: 13px; font-weight: 800; color: var(--cyan); margin-bottom: 6px;">🛡️ Robustez física y energética</div>
+              <p style="font-size: 12.5px; color: #cbd5e1; line-height: 1.45;">
+                Carcasa impresa en <strong>PETG</strong> (&gt;75 °C, resistente a sol y lluvia), junta de silicona, tornillos inoxidables M3 y correa de nylon de 40 mm.
+              </p>
+            </div>
+            <div style="padding: 10px 12px; border-radius: 10px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35);">
+              <div style="font-size: 11.5px; font-weight: 800; color: #fcd34d;">💡 Clave para el jurado (si no hay internet en la casa):</div>
+              <div style="font-size: 12px; color: #fef3c7; line-height: 1.4; margin-top: 3px;">
+                El tramo <strong>Collar → Gateway</strong> funciona 100 % por radio sin internet. Si la casa tampoco tiene internet, el Gateway puede enviar datos por red local vía <strong>MQTT</strong> al servidor Cowlar.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Parte 2 · Diseño técnico y arquitectura</span>
+        <span>Diapositiva 4 / 7</span>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         DIAPOSITIVA 5: COMPONENTES Y COSTOS (Carlos · 1:30)
+         ========================================================= -->
+    <section class="slide" data-title="5 · Componentes y costos" data-speaker="Carlos · 1:30"
+      data-notes="«Esta es la lista de componentes. Lo más costoso es el gateway, con US$135.50, y las tres placas con GPS, que suman US$119.97. Es decir, entre los dos son cerca del 86 % del gasto. El resto son el acelerómetro, la batería, el filamento para imprimir la carcasa en PETG, la tornillería y la correa de nylon.
+
+El total estimado es de US$296.72. [Si el presupuesto inicial aprobado era de unos US$250, expliquen aquí la diferencia: el gateway es el componente que más pesa.]»
+
+Transición: «Aidan nos muestra el software y cómo vamos.»">
+      <div class="slide-top">
+        <div class="slide-brand">
+          <span class="cow-badge-mini">💵 PRESUPUESTO VERIFICADO</span>
+          <span>Lista de Materiales (BOM) · Patrocinio Nova Green</span>
+        </div>
+        <div class="speaker-pill carlos">🎤 Expone: Carlos · 1:30</div>
+      </div>
+
+      <div class="slide-title-wrap">
+        <div class="slide-kicker">Inversión y viabilidad</div>
+        <h2 class="slide-title">Componentes y Costos <span class="accent">(US$296.72 total)</span></h2>
+      </div>
+
+      <div class="slide-body cols-2-wide-left">
+        <div class="card" style="padding: 12px 14px; justify-content: flex-start;">
+          <table class="bom-table">
+            <thead>
+              <tr>
+                <th>Componente / Especificación</th>
+                <th class="num">Cant.</th>
+                <th class="num">P. Unit.</th>
+                <th class="num">Total USD</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Gateway LoRaWAN 8 ch</strong> · Heltec HT-M7603 (915 MHz)</td>
+                <td class="num">1</td>
+                <td class="num">$135.50</td>
+                <td class="num"><strong>$135.50</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Placa Collar IoT</strong> · Heltec ESP32 LoRa 32 V4 + GPS</td>
+                <td class="num">3</td>
+                <td class="num">$39.99</td>
+                <td class="num"><strong>$119.97</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Filamento Impresión 3D</strong> · PETG 1.75 mm (1 kg)</td>
+                <td class="num">1</td>
+                <td class="num">$18.00</td>
+                <td class="num">$18.00</td>
+              </tr>
+              <tr>
+                <td><strong>Batería Li-Ion 18650</strong> · 3.7 V 3000 mAh + Portabatería</td>
+                <td class="num">1</td>
+                <td class="num">$9.50</td>
+                <td class="num">$9.50</td>
+              </tr>
+              <tr>
+                <td><strong>Correa Bovina</strong> · Nylon reforzado 40 mm + hebilla</td>
+                <td class="num">1</td>
+                <td class="num">$6.00</td>
+                <td class="num">$6.00</td>
+              </tr>
+              <tr>
+                <td><strong>Tornillería &amp; Sellado</strong> · M3 Inox + insertos + silicona</td>
+                <td class="num">1</td>
+                <td class="num">$4.50</td>
+                <td class="num">$4.50</td>
+              </tr>
+              <tr>
+                <td><strong>Acelerómetro 3 Ejes</strong> · ADXL345 (GY-291, I2C)</td>
+                <td class="num">1</td>
+                <td class="num">$3.25</td>
+                <td class="num">$3.25</td>
+              </tr>
+              <tr class="total-row">
+                <td colspan="3">TOTAL ESTIMADO DEL PROTOTIPO (3 nodos + 1 gateway)</td>
+                <td class="num">$296.72</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card" style="justify-content: space-between;">
+          <div>
+            <div style="font-size: 13.5px; font-weight: 800; color: #ffffff; margin-bottom: 12px;">
+              📊 Distribución del Gasto (~86 % en RF y GPS)
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-head"><span>Gateway HT-M7603</span><span style="color:var(--cyan);">45.7 % ($135.50)</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:45.7%; background:linear-gradient(90deg,#06b6d4,#3b82f6);"></div></div>
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-head"><span>3 Placas Heltec V4 + GPS</span><span style="color:var(--green-light);">40.4 % ($119.97)</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:40.4%; background:linear-gradient(90deg,#10b981,#22d3ee);"></div></div>
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-head"><span>Carcasa PETG, batería, correa y sensor</span><span style="color:#cbd5e1;">13.9 % ($41.25)</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:13.9%; background:#94a3b8;"></div></div>
+            </div>
+          </div>
+
+          <div style="padding: 11px 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3);">
+            <div style="font-size: 12px; font-weight: 800; color: var(--green-light);">💰 Ventaja vs. collares comerciales</div>
+            <div style="font-size: 11.8px; color: #d1fae5; line-height: 1.42; margin-top: 3px;">
+              El gateway es un gasto único para toda la hacienda (~US$135.50). Cada collar adicional cuesta <strong>~US$60–75</strong> y tiene <strong>US$0 de mensualidad</strong>.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Transición → Aidan presenta el software y avance</span>
+        <span>Diapositiva 5 / 7</span>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         DIAPOSITIVA 6: SOFTWARE COWLAR (Aidan · 1:45)
+         ========================================================= -->
+    <section class="slide" data-title="6 · Software Cowlar" data-speaker="Aidan · 1:45"
+      data-notes="«Cowlar es una aplicación web que desarrollamos para ver los datos. Muestra un mapa en vivo del potrero, una geocerca de 100 por 100 metros que genera una alerta cuando el animal sale, y avisos de batería baja.
+
+Con el acelerómetro calculamos el ángulo del cuello. Si la cabeza está agachada por debajo de −22 grados, lo clasificamos como pastando. Entre −18 y 15 grados con vibración rítmica, como rumia. Sin movimiento, reposo, y con más de 0.7 g, caminando o agitada.
+
+Estos umbrales son una propuesta inicial, y los vamos a validar con datos reales de campo.»">
+      <div class="slide-top">
+        <div class="slide-brand">
+          <span class="cow-badge-mini">💻 PLATAFORMA WEB &amp; ALGORITMO</span>
+          <span>Python + SQLite + Leaflet.js + ADXL345</span>
+        </div>
+        <div class="speaker-pill aidan">🎤 Expone: Aidan · 1:45</div>
+      </div>
+
+      <div class="slide-title-wrap">
+        <div class="slide-kicker">Telemetría visual y detección de comportamiento</div>
+        <h2 class="slide-title">Software <span class="accent">Cowlar</span>: mapa, alertas y postura</h2>
+      </div>
+
+      <div class="slide-body cols-2-equal">
+        <!-- Mockup de la aplicación Cowlar -->
+        <div class="app-mock">
+          <div class="app-mock-bar">
+            <span>🐮 Cowlar · Potrero en Vivo</span>
+            <span style="color:var(--green-light); font-size:11px;">● HT-M7603 · TTN OK</span>
+          </div>
+
+          <div class="map-mock">
+            <div class="geofence-box">
+              <span class="geofence-label">Geocerca Segura 100 × 100 m</span>
+            </div>
+            <!-- SVG Vaquitas en el potrero -->
+            <svg viewBox="0 0 360 155" width="100%" height="100%" style="position:relative; z-index:2;">
+              <path d="M90 95 Q130 70 175 88 T245 78" fill="none" stroke="rgba(52,211,153,0.45)" stroke-width="2" stroke-dasharray="4 4"/>
+              <circle cx="175" cy="88" r="16" fill="rgba(16,185,129,0.22)"/>
+              <circle cx="175" cy="88" r="5" fill="#34d399"/>
+              <text x="186" y="84" fill="#ffffff" font-size="11" font-weight="700">🐄 Manuela #104 (Pastando)</text>
+
+              <circle cx="298" cy="118" r="14" fill="rgba(239,68,68,0.28)"/>
+              <circle cx="298" cy="118" r="5" fill="#ef4444"/>
+              <text x="200" y="138" fill="#fca5a5" font-size="10.5" font-weight="700">🚨 Alerta: Fuera de cerco</text>
+            </svg>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div style="padding:8px 10px; border-radius:9px; background:rgba(255,255,255,0.04); border:1px solid rgba(148,163,184,0.16); font-size:11.5px;">
+              <strong style="color:var(--cyan);">🗺️ Mapa Satelital</strong><br/>
+              <span style="color:#cbd5e1;">Rastro diario + geocerca configurable</span>
+            </div>
+            <div style="padding:8px 10px; border-radius:9px; background:rgba(255,255,255,0.04); border:1px solid rgba(148,163,184,0.16); font-size:11.5px;">
+              <strong style="color:var(--amber);">🔋 Alertas Automáticas</strong><br/>
+              <span style="color:#cbd5e1;">Fuga del potrero y batería &lt; 3.3 V</span>
+            </div>
+            <div style="padding:8px 10px; border-radius:9px; background:rgba(255,255,255,0.04); border:1px solid rgba(148,163,184,0.16); font-size:11.5px;">
+              <strong style="color:var(--green-light);">📥 Exportar CSV</strong><br/>
+              <span style="color:#cbd5e1;">Histórico listo para Excel / tesis</span>
+            </div>
+            <div style="padding:8px 10px; border-radius:9px; background:rgba(255,255,255,0.04); border:1px solid rgba(148,163,184,0.16); font-size:11.5px;">
+              <strong style="color:#e2e8f0;">🧪 Modo Simulación</strong><br/>
+              <span style="color:#cbd5e1;">Pruebas en vivo para validación</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Clasificación de postura con ADXL345 -->
+        <div class="card" style="justify-content: space-between; gap: 10px;">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <div>
+              <div style="font-size:14px; font-weight:800; color:#ffffff;">📐 Inclinación del Cuello (ADXL345)</div>
+              <div style="font-size:11.5px; color:var(--muted);">Pitch = arctan(Ay / √(Ax² + Az²))</div>
+            </div>
+            <!-- Mini diagrama SVG del ángulo del cuello de la vaquita -->
+            <svg width="118" height="64" viewBox="0 0 120 65" aria-hidden="true">
+              <line x1="12" y1="32" x2="108" y2="32" stroke="#475569" stroke-width="1.5" stroke-dasharray="3 3"/>
+              <path d="M35 32 L85 50" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
+              <path d="M62 32 A26 26 0 0 1 58 41" fill="none" stroke="#22d3ee" stroke-width="2"/>
+              <text x="67" y="45" fill="#22d3ee" font-size="10" font-weight="700">-22°</text>
+              <circle cx="88" cy="51" r="7" fill="#f8fafc"/>
+              <circle cx="86" cy="49" r="2" fill="#0f172a"/>
+            </svg>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div class="state-row">
+              <span>🌿 <strong>Pastando</strong> (cabeza agachada)</span>
+              <span class="state-pill" style="background:rgba(16,185,129,0.2); color:#6ee7b7;">Pitch &lt; -22°</span>
+            </div>
+            <div class="state-row">
+              <span>🐄 <strong>Rumia</strong> (vibración rítmica)</span>
+              <span class="state-pill" style="background:rgba(34,211,238,0.18); color:#67e8f9;">-18° a +15°</span>
+            </div>
+            <div class="state-row">
+              <span>😴 <strong>Reposo</strong> (animal echado/quieto)</span>
+              <span class="state-pill" style="background:rgba(148,163,184,0.18); color:#e2e8f0;">Sin movimiento</span>
+            </div>
+            <div class="state-row">
+              <span>🏃 <strong>Caminando / Agitada</strong></span>
+              <span class="state-pill" style="background:rgba(245,158,11,0.2); color:#fcd34d;">Acel. &gt; 0.7 g</span>
+            </div>
+          </div>
+
+          <div style="font-size:11.5px; color:#cbd5e1; padding:8px 10px; border-radius:8px; background:rgba(34,211,238,0.08); border:1px solid rgba(34,211,238,0.2);">
+            🔬 <em>Umbrales iniciales propuestos: se calibrarán y validarán observando directamente a las vacas en campo.</em>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Parte 3 · Software y análisis de comportamiento</span>
+        <span>Diapositiva 6 / 7</span>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         DIAPOSITIVA 7: AVANCE Y SIGUIENTES PASOS (Aidan · 2:15)
+         ========================================================= -->
+    <section class="slide" data-title="7 · Avance y cierre" data-speaker="Aidan · 2:15"
+      data-notes="«Hasta ahora [completar: qué ya funciona, por ejemplo la lectura del acelerómetro y del GPS, el enlace LoRa, la carcasa]. Estos son los resultados que tenemos: [leer la tabla: alcance, autonomía medida, estado de la carcasa].
+
+Los siguientes pasos son la prueba en el potrero en marzo y la defensa final en mayo.
+
+Cierre, todos juntos o Aidan: «Con Cowlar queremos demostrar que se puede monitorear ganado en el campo con tecnología accesible y sin pagar mensualidades de datos. Gracias. Quedamos atentos a sus preguntas.»">
+      <div class="slide-top">
+        <div class="slide-brand">
+          <span class="cow-badge-mini">🚀 ESTADO ACTUAL &amp; CIERRE</span>
+          <span>Resultados preliminares y hoja de ruta UETS</span>
+        </div>
+        <div class="speaker-pill aidan">🎤 Expone: Aidan · 2:15</div>
+      </div>
+
+      <div class="slide-title-wrap">
+        <div class="slide-kicker">Validación técnica</div>
+        <h2 class="slide-title">Avance Actual y <span class="accent">Siguientes Pasos</span></h2>
+      </div>
+
+      <div class="slide-body cols-2-equal">
+        <div class="card" style="justify-content: space-between;">
+          <div>
+            <div style="font-size: 13.5px; font-weight: 800; color: var(--cyan); margin-bottom: 10px;">
+              📋 Tabla de Resultados y Estado del Prototipo
+            </div>
+            <table class="bom-table">
+              <thead>
+                <tr>
+                  <th>Subsistema</th>
+                  <th>Estado / Resultado</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Firmware + Sensores</strong><br/><span style="font-size:11px;color:var(--muted);">ADXL345 + GNSS + Deep Sleep</span></td>
+                  <td><span style="color:#6ee7b7;font-weight:700;">Implementado</span><br/><span style="font-size:11px;color:#cbd5e1;">Paquete binario 14 B</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Alcance LoRa 915 MHz</strong><br/><span style="font-size:11px;color:var(--muted);">Collar → Gateway HT-M7603</span></td>
+                  <td><span style="color:#fcd34d;font-weight:700;">[Completar cifra medida]</span><br/><span style="font-size:11px;color:#cbd5e1;">Meta mínima &gt; 100 m</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Autonomía Batería</strong><br/><span style="font-size:11px;color:var(--muted);">Li-Ion 18650 (3000 mAh)</span></td>
+                  <td><span style="color:#fcd34d;font-weight:700;">~60 días (cálculo teórico)</span><br/><span style="font-size:11px;color:#cbd5e1;">[Anotar medición real]</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Carcasa 3D PETG</strong><br/><span style="font-size:11px;color:var(--muted);">Doble nivel + sellado M3</span></td>
+                  <td><span style="color:#6ee7b7;font-weight:700;">CAD / STL modelados</span><br/><span style="font-size:11px;color:#cbd5e1;">[Confirmar impresión/prueba]</span></td>
+                </tr>
+                <tr>
+                  <td><strong>App Web Cowlar</strong><br/><span style="font-size:11px;color:var(--muted);">Mapa, geocerca y alertas</span></td>
+                  <td><span style="color:#6ee7b7;font-weight:700;">Operativa</span><br/><span style="font-size:11px;color:#cbd5e1;">Modo live y simulación</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+          <div class="timeline-list">
+            <div class="tl-item">
+              <div class="tl-date">Dic 2026 – Ene 2027</div>
+              <div style="font-size:12.5px;"><strong>Validación electrónica (25 %):</strong> pruebas de sensores, enlace LoRa y carcasa ensamblada.</div>
+            </div>
+            <div class="tl-item" style="border-color:rgba(16,185,129,0.4);">
+              <div class="tl-date" style="color:var(--green-light);">Marzo 2027</div>
+              <div style="font-size:12.5px;"><strong>Prueba en potrero real (60 %):</strong> colocación en vacas lecheras y calibración de pastoreo/rumia.</div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-date">Mayo 2027</div>
+              <div style="font-size:12.5px;"><strong>Defensa Final de Grado:</strong> sistema Cowlar 100 % operativo con métricas reales de campo.</div>
+            </div>
+          </div>
+
+          <div class="card green" style="padding: 15px 18px; text-align: center; gap: 6px;">
+            <div style="font-size: 14.5px; font-weight: 800; color: #ffffff; line-height: 1.38;">
+              «Monitorear ganado en el campo con tecnología accesible y sin pagar mensualidades de datos.»
+            </div>
+            <div style="font-size: 13px; color: var(--green-light); font-weight: 700;">
+              🐄 ¡Muchas gracias! Quedamos atentos a sus preguntas.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>UETS Salesianos Yanuncay · Proyecto Cowlar</span>
+        <span>Diapositiva 7 / 7</span>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- Barra flotante de navegación y herramientas de exposición -->
+<div class="controls-bar">
+  <button class="ctrl-btn" onclick="prevSlide()" title="Anterior (←)">◀</button>
+  <div class="slide-dots" id="dots"></div>
+  <button class="ctrl-btn" onclick="nextSlide()" title="Siguiente (→)">▶</button>
+  <span class="timer-badge" id="timer-btn" onclick="toggleTimer()" title="Clic para iniciar/pausar cronómetro (T)">⏱ 00:00</span>
+  <button class="ctrl-btn" id="notes-btn" onclick="toggleNotes()" title="Mostrar/ocultar guion (N)">📝 Guion</button>
+  <button class="ctrl-btn" onclick="toggleFullscreen()" title="Pantalla completa (F)">⛶</button>
+  <button class="ctrl-btn" onclick="window.print()" title="Guardar como PDF de respaldo">🖨 PDF</button>
+</div>
+
+<!-- Cajón de guion para ensayar -->
+<div class="notes-drawer" id="notes-drawer">
+  <h4>
+    <span id="notes-title">Guion</span>
+    <span id="notes-speaker" style="color:#a7f3d0; font-size:11.5px;"></span>
+  </h4>
+  <p id="notes-body"></p>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const dotsWrap = document.getElementById('dots');
+  const notesDrawer = document.getElementById('notes-drawer');
+  const notesBtn = document.getElementById('notes-btn');
+  const notesTitle = document.getElementById('notes-title');
+  const notesSpeaker = document.getElementById('notes-speaker');
+  const notesBody = document.getElementById('notes-body');
+
+  let current = 0;
+  let timerSeconds = 0;
+  let timerRunning = false;
+  let timerInterval = null;
+
+  slides.forEach((_, idx) => {
+    const dot = document.createElement('div');
+    dot.className = 'dot' + (idx === 0 ? ' active' : '');
+    dot.title = slides[idx].dataset.title;
+    dot.onclick = () => showSlide(idx);
+    dotsWrap.appendChild(dot);
+  });
+
+  function showSlide(index) {
+    current = (index + slides.length) % slides.length;
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    Array.from(dotsWrap.children).forEach((d, i) => d.classList.toggle('active', i === current));
+    const active = slides[current];
+    notesTitle.textContent = active.dataset.title || '';
+    notesSpeaker.textContent = active.dataset.speaker || '';
+    notesBody.textContent = active.dataset.notes || '';
+  }
+
+  function nextSlide() { showSlide(current + 1); }
+  function prevSlide() { showSlide(current - 1); }
+
+  function toggleNotes() {
+    notesDrawer.classList.toggle('open');
+    notesBtn.classList.toggle('active', notesDrawer.classList.contains('open'));
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.();
+    } else {
+      document.exitFullscreen?.();
+    }
+  }
+
+  function formatTime(sec) {
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return `⏱ ${m}:${s}`;
+  }
+
+  function toggleTimer() {
+    const btn = document.getElementById('timer-btn');
+    if (timerRunning) {
+      clearInterval(timerInterval);
+      timerRunning = false;
+    } else {
+      timerRunning = true;
+      timerInterval = setInterval(() => {
+        timerSeconds++;
+        btn.textContent = formatTime(timerSeconds);
+      }, 1000);
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+      e.preventDefault();
+      nextSlide();
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      prevSlide();
+    } else if (e.key.toLowerCase() === 'n') {
+      toggleNotes();
+    } else if (e.key.toLowerCase() === 'f') {
+      toggleFullscreen();
+    } else if (e.key.toLowerCase() === 't') {
+      toggleTimer();
+    }
+  });
+
+  showSlide(0);
+</script>
+</body>
+</html>
