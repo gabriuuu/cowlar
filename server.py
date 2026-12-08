@@ -53,6 +53,46 @@ def haversine_distance(lat1, lon1, lat2, lon2):
     c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
     return R * c
 
+
+def get_polygon_bounds(polygon):
+    lats = [float(pt[0]) for pt in polygon]
+    lngs = [float(pt[1]) for pt in polygon]
+    return min(lats), max(lats), min(lngs), max(lngs)
+
+
+def is_point_inside_polygon(lat, lng, polygon):
+    """Ray-casting point-in-polygon check for [[lat, lng], ...]."""
+    if not polygon or len(polygon) < 3:
+        return True
+    inside = False
+    n = len(polygon)
+    j = n - 1
+    for i in range(n):
+        yi, xi = float(polygon[i][0]), float(polygon[i][1])
+        yj, xj = float(polygon[j][0]), float(polygon[j][1])
+        intersects = ((yi > lat) != (yj > lat)) and (
+            lng < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi
+        )
+        if intersects:
+            inside = not inside
+        j = i
+    return inside
+
+
+def is_point_inside_geofence(lat, lng, geo):
+    if not geo:
+        return True
+    poly_json = geo["polygon_json"] if "polygon_json" in geo.keys() else None
+    if poly_json:
+        try:
+            polygon = json.loads(poly_json)
+            if isinstance(polygon, list) and len(polygon) >= 3:
+                return is_point_inside_polygon(lat, lng, polygon)
+        except Exception:
+            pass
+    dist = haversine_distance(lat, lng, geo["center_lat"], geo["center_lng"])
+    return dist <= geo["radius_meters"]
+
 # Behavior Classifier based on MPU-6050 Accelerometer
 def classify_activity(pitch, roll, motion):
     if motion > 1.8:
@@ -129,16 +169,14 @@ def ingest_telemetry_payload(payload):
 
     timestamp = now_iso()
 
-    # 7. Verificación de Geocerca (100x100m)
+    # 7. Verificación de Geocerca (Polígono/Rectángulo o Radio)
     conn = get_db()
     cur = conn.cursor()
-    cur.execute("SELECT center_lat, center_lng, radius_meters FROM geofences WHERE is_active = 1 LIMIT 1")
+    cur.execute("SELECT center_lat, center_lng, radius_meters, polygon_json FROM geofences WHERE is_active = 1 LIMIT 1")
     geo = cur.fetchone()
     is_violation = 0
-    if geo:
-        dist = haversine_distance(lat, lng, geo["center_lat"], geo["center_lng"])
-        if dist > geo["radius_meters"]:
-            is_violation = 1
+    if geo and not is_point_inside_geofence(lat, lng, geo):
+        is_violation = 1
 
     # 8. Guardar en Base de Datos
     cur.execute("""
@@ -443,30 +481,94 @@ class CowlarRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 4. UPDATE GEOFENCE
         elif path == "/api/geofence":
-            center_lat = float(payload.get("center_lat", -0.3245))
-            center_lng = float(payload.get("center_lng", -78.4520))
-            radius = float(payload.get("radius_meters", 70.0))
-            paddock_size = float(payload.get("paddock_size_meters", 100.0))
-            
-            delta = (paddock_size / 2.0) / 111320.0
-            polygon = [
-                [center_lat + delta, center_lng - delta],
-                [center_lat + delta, center_lng + delta],
-                [center_lat - delta, center_lng + delta],
-                [center_lat - delta, center_lng - delta],
-                [center_lat + delta, center_lng - delta]
-            ]
-            
+            bounds = payload.get("bounds")
+            req_polygon = payload.get("polygon")
+
+            if bounds and all(k in bounds for k in ("north", "south", "east", "west")):
+                south = min(float(bounds["south"]), float(bounds["north"]))
+                north = max(float(bounds["south"]), float(bounds["north"]))
+                west = min(float(bounds["west"]), float(bounds["east"]))
+                east = max(float(bounds["west"]), float(bounds["east"]))
+                polygon = [
+                    [north, west],
+                    [north, east],
+                    [south, east],
+                    [south, west],
+                    [north, west],
+                ]
+            elif isinstance(req_polygon, list) and len(req_polygon) >= 3:
+                south, north, west, east = get_polygon_bounds(req_polygon)
+                polygon = [
+                    [north, west],
+                    [north, east],
+                    [south, east],
+                    [south, west],
+                    [north, west],
+                ]
+            else:
+                center_lat = float(payload.get("center_lat", -0.3245))
+                center_lng = float(payload.get("center_lng", -78.4520))
+                paddock_size = float(payload.get("paddock_size_meters", 100.0))
+                delta = (paddock_size / 2.0) / 111320.0
+                north, south = center_lat + delta, center_lat - delta
+                east, west = center_lng + delta, center_lng - delta
+                polygon = [
+                    [north, west],
+                    [north, east],
+                    [south, east],
+                    [south, west],
+                    [north, west],
+                ]
+
+            center_lat = (north + south) / 2.0
+            center_lng = (east + west) / 2.0
+            width_m = round(haversine_distance(center_lat, west, center_lat, east), 1)
+            height_m = round(haversine_distance(south, center_lng, north, center_lng), 1)
+            radius = round(haversine_distance(center_lat, center_lng, north, east), 1)
+            paddock_size = round(max(width_m, height_m), 1)
+            name = payload.get("name") or f"Potrero ({int(round(width_m))} × {int(round(height_m))} m)"
+
             conn = get_db()
             cur = conn.cursor()
             cur.execute("""
-            UPDATE geofences 
-            SET center_lat = ?, center_lng = ?, radius_meters = ?, paddock_size_meters = ?, polygon_json = ?
+            UPDATE geofences
+            SET name = ?, center_lat = ?, center_lng = ?, radius_meters = ?, paddock_size_meters = ?, polygon_json = ?
             WHERE is_active = 1
-            """, (center_lat, center_lng, radius, paddock_size, json.dumps(polygon)))
+            """, (name, center_lat, center_lng, radius, paddock_size, json.dumps(polygon)))
+            if cur.rowcount == 0:
+                cur.execute("""
+                INSERT INTO geofences (name, center_lat, center_lng, radius_meters, paddock_size_meters, polygon_json, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, 1)
+                """, (name, center_lat, center_lng, radius, paddock_size, json.dumps(polygon)))
+
+            # Re-evaluar estado de los collares respecto a la nueva geocerca
+            cur.execute("""
+            SELECT c.collar_id, c.status, c.last_lat, c.last_lng,
+                   (SELECT activity FROM telemetry t WHERE t.collar_id = c.collar_id ORDER BY t.id DESC LIMIT 1) AS last_activity
+            FROM collars c
+            """)
+            for row in cur.fetchall():
+                if row["last_lat"] is None or row["last_lng"] is None:
+                    continue
+                inside = is_point_inside_polygon(row["last_lat"], row["last_lng"], polygon)
+                if inside and row["status"] == "Alerta: Fuera de Zona":
+                    cur.execute("UPDATE collars SET status = ? WHERE collar_id = ?", (row["last_activity"] or "Pastando", row["collar_id"]))
+                elif not inside and row["status"] != "Alerta: Fuera de Zona":
+                    cur.execute("UPDATE collars SET status = 'Alerta: Fuera de Zona' WHERE collar_id = ?", (row["collar_id"],))
+
             conn.commit()
             conn.close()
-            return self.send_json({"status": "updated", "center_lat": center_lat, "center_lng": center_lng, "polygon": polygon})
+            return self.send_json({
+                "status": "updated",
+                "name": name,
+                "center_lat": center_lat,
+                "center_lng": center_lng,
+                "radius_meters": radius,
+                "paddock_size_meters": paddock_size,
+                "width_meters": width_m,
+                "height_meters": height_m,
+                "polygon": polygon
+            })
 
         # 5. CONFIGURACIÓN MQTT
         elif path == "/api/mqtt/config":
@@ -506,18 +608,31 @@ class CowlarRequestHandler(http.server.SimpleHTTPRequestHandler):
         cur.execute("SELECT * FROM collars WHERE collar_id = ?", (collar_id,))
         cow = cur.fetchone()
         
-        cur.execute("SELECT center_lat, center_lng, radius_meters FROM geofences WHERE is_active = 1 LIMIT 1")
+        cur.execute("SELECT center_lat, center_lng, radius_meters, polygon_json FROM geofences WHERE is_active = 1 LIMIT 1")
         geo = cur.fetchone()
         center_lat = geo["center_lat"] if geo else -0.3245
         center_lng = geo["center_lng"] if geo else -78.4520
+        poly_bounds = None
+        if geo and geo["polygon_json"]:
+            try:
+                poly = json.loads(geo["polygon_json"])
+                if isinstance(poly, list) and len(poly) >= 3:
+                    poly_bounds = get_polygon_bounds(poly)
+            except Exception:
+                poly_bounds = None
 
         current_lat = cow["last_lat"] if cow and cow["last_lat"] else center_lat
         current_lng = cow["last_lng"] if cow and cow["last_lng"] else center_lng
         current_batt_v = cow["battery_v"] if cow and cow["battery_v"] else 3.98
 
         if scenario == "escape":
-            new_lat = center_lat + 0.00110
-            new_lng = center_lng + 0.00115
+            if poly_bounds:
+                _, max_lat, _, max_lng = poly_bounds
+                new_lat = max_lat + 0.00025
+                new_lng = max_lng + 0.00025
+            else:
+                new_lat = center_lat + 0.00110
+                new_lng = center_lng + 0.00115
             pitch = -10.0
             roll = 5.0
             motion = 1.1
@@ -546,10 +661,16 @@ class CowlarRequestHandler(http.server.SimpleHTTPRequestHandler):
             r = random.random()
             new_lat = current_lat + random.uniform(-0.00005, 0.00005)
             new_lng = current_lng + random.uniform(-0.00005, 0.00005)
-            dist_to_center = haversine_distance(new_lat, new_lng, center_lat, center_lng)
-            if dist_to_center > 45:
-                new_lat = center_lat + random.uniform(-0.0001, 0.0001)
-                new_lng = center_lng + random.uniform(-0.0001, 0.0001)
+            if geo and not is_point_inside_geofence(new_lat, new_lng, geo):
+                if poly_bounds:
+                    min_lat, max_lat, min_lng, max_lng = poly_bounds
+                    lat_margin = (max_lat - min_lat) * 0.2
+                    lng_margin = (max_lng - min_lng) * 0.2
+                    new_lat = random.uniform(min_lat + lat_margin, max_lat - lat_margin)
+                    new_lng = random.uniform(min_lng + lng_margin, max_lng - lng_margin)
+                else:
+                    new_lat = center_lat + random.uniform(-0.0001, 0.0001)
+                    new_lng = center_lng + random.uniform(-0.0001, 0.0001)
 
             if r < 0.60:
                 activity = "Pastando"

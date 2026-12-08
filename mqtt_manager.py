@@ -13,6 +13,7 @@ import struct
 import json
 import threading
 import time
+import random
 import os
 import sys
 
@@ -157,6 +158,8 @@ class PureMqttClient:
         self.connected = True
         self.running = True
         self._last_ping = time.time()
+        # Timeout corto para el bucle de escucha sin desconectar por inactividad
+        self.sock.settimeout(5.0)
         return True
 
     def subscribe(self, topic, qos=0):
@@ -182,7 +185,11 @@ class PureMqttClient:
         self.sock = None
 
     def receive_packet(self):
-        header_byte = self._read_exact(1)[0]
+        try:
+            header_byte = self._read_exact(1)[0]
+        except (socket.timeout, TimeoutError, ssl.SSLWantReadError):
+            # Es normal no recibir datos cada 5s cuando el collar está en reposo; no desconectar
+            return 0
         pkt_type = header_byte >> 4
         flags = header_byte & 0x0F
         rem_len = self._decode_remaining_len()
@@ -278,7 +285,7 @@ class TTNMqttManager:
                 continue
 
             username = f"{app_id}@ttn"
-            client_id = f"cowlar-app-{int(time.time()) % 10000}"
+            client_id = f"cowlar-app-{random.randint(1000, 9999)}-{int(time.time()) % 1000}"
             self.status["status_text"] = f"Conectando a {broker}:{port}..."
 
             try:
@@ -306,8 +313,8 @@ class TTNMqttManager:
                 last_ping_check = time.time()
                 while self.is_running and self.client.connected:
                     self.client.receive_packet()
-                    # Enviar Ping cada 30 segundos
-                    if time.time() - last_ping_check > 30:
+                    # Enviar Ping cada 25 segundos para mantener viva la conexión TLS
+                    if time.time() - last_ping_check >= 25:
                         self.client.ping()
                         last_ping_check = time.time()
 
