@@ -3,3 +3,8 @@ __pycache__/
 *.pyo
 *.pyd
 .DS_Store
+.env
+mqtt_config.json
+firebase_config.json
+firebase_key.json
+*.db-journal

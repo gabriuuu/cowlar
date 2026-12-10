@@ -1,15 +1,20 @@
 import http.server
 import socketserver
 import urllib.parse
+import urllib.request
 import json
 import sqlite3
 import os
 import sys
 import math
 import random
+import queue
+import threading
+import time
 from datetime import datetime, timezone, timedelta
 from database import get_db, init_db, now_iso
 from mqtt_manager import TTNMqttManager, save_config
+from firebase_manager import FirebaseManager
 
 if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
     try:
@@ -38,8 +43,120 @@ def get_static_dir():
 
 STATIC_DIR = get_static_dir()
 
-# Variable global para el gestor MQTT
+# Variables globales para gestores y tiempo real (SSE)
 mqtt_mgr = None
+firebase_mgr = FirebaseManager()
+_sse_clients = []
+_sse_lock = threading.Lock()
+
+
+def broadcast_sse_event(event_name, data):
+    """Empuja eventos en tiempo real al navegador/celular del vaquero vía SSE."""
+    payload = f"event: {event_name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode("utf-8")
+    with _sse_lock:
+        dead = []
+        for q in _sse_clients:
+            try:
+                q.put_nowait(payload)
+            except Exception:
+                dead.append(q)
+        for q in dead:
+            _sse_clients.remove(q)
+
+
+def fire_outbound_webhook(event_payload):
+    """Si existe un webhook saliente configurado, notifica asíncronamente eventos específicos."""
+    url = os.environ.get("COWLAR_OUTBOUND_WEBHOOK_URL", "").strip()
+    if not url and firebase_mgr:
+        url = (firebase_mgr.config.get("outbound_webhook_url") or "").strip()
+    if not url:
+        return
+
+    def _send():
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(event_payload, ensure_ascii=False).encode("utf-8"),
+                method="POST"
+            )
+            req.add_header("Content-Type", "application/json; charset=utf-8")
+            with urllib.request.urlopen(req, timeout=5):
+                pass
+        except Exception as e:
+            print(f"[Webhook Saliente] Error enviando notificación: {e}")
+
+    threading.Thread(target=_send, daemon=True).start()
+
+
+def point_in_polygon(lat, lng, polygon):
+    """Algoritmo Ray-Casting para verificar si una coordenada está dentro de un polígono editable."""
+    if not polygon or len(polygon) < 3:
+        return True
+    inside = False
+    n = len(polygon)
+    j = n - 1
+    for i in range(n):
+        yi, xi = float(polygon[i][0]), float(polygon[i][1])
+        yj, xj = float(polygon[j][0]), float(polygon[j][1])
+        intersect = ((yi > lat) != (yj > lat)) and (
+            lng < (xj - xi) * (lat - yi) / ((yj - yi) if (yj - yi) != 0 else 1e-12) + xi
+        )
+        if intersect:
+            inside = not inside
+        j = i
+    return inside
+
+
+def hydrate_from_firebase():
+    """Restaura estado reciente desde Firebase si la base local arrancó vacía (ej. reinicio en la nube)."""
+    snap = firebase_mgr.pull_snapshot()
+    if not snap:
+        return
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        for c in snap.get("collars", []):
+            cid = c.get("collar_id")
+            if not cid:
+                continue
+            cur.execute("""
+            INSERT INTO collars (collar_id, cow_name, status, last_seen, last_lat, last_lng, battery_pct, battery_v)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(collar_id) DO UPDATE SET
+                status = excluded.status,
+                last_seen = excluded.last_seen,
+                last_lat = excluded.last_lat,
+                last_lng = excluded.last_lng,
+                battery_pct = excluded.battery_pct,
+                battery_v = excluded.battery_v
+            """, (
+                cid,
+                c.get("cow_name", f"Vaca {cid}"),
+                c.get("status", "Pastando"),
+                c.get("last_seen", now_iso()),
+                c.get("last_lat"),
+                c.get("last_lng"),
+                c.get("battery_pct", 90),
+                c.get("battery_v", 4.0)
+            ))
+        geo = snap.get("geofence")
+        if geo and geo.get("polygon"):
+            cur.execute("""
+            UPDATE geofences
+            SET center_lat = ?, center_lng = ?, radius_meters = ?, paddock_size_meters = ?, polygon_json = ?
+            WHERE is_active = 1
+            """, (
+                float(geo.get("center_lat", -0.3245)),
+                float(geo.get("center_lng", -78.4520)),
+                float(geo.get("radius_meters", 70.0)),
+                float(geo.get("paddock_size_meters", 100.0)),
+                json.dumps(geo.get("polygon"))
+            ))
+        conn.commit()
+        conn.close()
+        print("[Firebase] Datos restaurados correctamente al iniciar el servidor.")
+    except Exception as e:
+        print(f"[Firebase] Error hidratando SQLite: {e}")
 
 # Haversine distance in meters
 def haversine_distance(lat1, lon1, lat2, lon2):
@@ -52,46 +169,6 @@ def haversine_distance(lat1, lon1, lat2, lon2):
          math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2.0) ** 2)
     c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
     return R * c
-
-
-def get_polygon_bounds(polygon):
-    lats = [float(pt[0]) for pt in polygon]
-    lngs = [float(pt[1]) for pt in polygon]
-    return min(lats), max(lats), min(lngs), max(lngs)
-
-
-def is_point_inside_polygon(lat, lng, polygon):
-    """Ray-casting point-in-polygon check for [[lat, lng], ...]."""
-    if not polygon or len(polygon) < 3:
-        return True
-    inside = False
-    n = len(polygon)
-    j = n - 1
-    for i in range(n):
-        yi, xi = float(polygon[i][0]), float(polygon[i][1])
-        yj, xj = float(polygon[j][0]), float(polygon[j][1])
-        intersects = ((yi > lat) != (yj > lat)) and (
-            lng < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi
-        )
-        if intersects:
-            inside = not inside
-        j = i
-    return inside
-
-
-def is_point_inside_geofence(lat, lng, geo):
-    if not geo:
-        return True
-    poly_json = geo["polygon_json"] if "polygon_json" in geo.keys() else None
-    if poly_json:
-        try:
-            polygon = json.loads(poly_json)
-            if isinstance(polygon, list) and len(polygon) >= 3:
-                return is_point_inside_polygon(lat, lng, polygon)
-        except Exception:
-            pass
-    dist = haversine_distance(lat, lng, geo["center_lat"], geo["center_lng"])
-    return dist <= geo["radius_meters"]
 
 # Behavior Classifier based on MPU-6050 Accelerometer
 def classify_activity(pitch, roll, motion):
@@ -150,35 +227,65 @@ def ingest_telemetry_payload(payload):
         gateway_id = data.get("gateway_id", gateway_id)
 
     # 4. Valores GPS
-    lat = float(data.get("lat") or data.get("latitude") or -0.3245)
-    lng = float(data.get("lng") or data.get("lon") or data.get("longitude") or -78.4520)
-    alt = float(data.get("alt") or data.get("altitude") or 2650.0)
-    speed = float(data.get("speed") or data.get("speed_kmh") or 0.0)
-    sats = int(data.get("sats") or data.get("satellites") or 8)
-    hdop = float(data.get("hdop") or 1.2)
+    def _num(d, keys, default):
+        for k in keys:
+            if k in d and d[k] is not None:
+                return float(d[k])
+        return float(default)
 
-    # 5. Acelerómetro MPU-6050 y Comportamiento
-    pitch = float(data.get("pitch") or -30.0)
-    roll = float(data.get("roll") or 2.0)
-    motion = float(data.get("motion") or data.get("motion_index") or 0.3)
+    lat = _num(data, ["lat", "latitude"], -0.3245)
+    lng = _num(data, ["lng", "lon", "longitude"], -78.4520)
+    alt = _num(data, ["alt", "altitude"], 2650.0)
+    speed = _num(data, ["speed", "speed_kmh"], 0.0)
+    sats = int(_num(data, ["sats", "satellites"], 8))
+    hdop = _num(data, ["hdop"], 1.2)
+
+    # 5. Acelerómetro ADXL345 / MPU-6050 y Comportamiento
+    pitch = _num(data, ["pitch"], -30.0)
+    roll = _num(data, ["roll"], 2.0)
+    motion = _num(data, ["motion", "motion_index"], 0.3)
     activity = data.get("activity") or classify_activity(pitch, roll, motion)
 
     # 6. Batería Li-Ion
-    batt_v = float(data.get("batt_v") or data.get("battery_v") or 3.95)
-    batt_pct = int(data.get("batt_pct") or data.get("battery_pct") or int(max(0, min(100, (batt_v - 3.2) / (4.15 - 3.2) * 100))))
+    batt_v = _num(data, ["batt_v", "battery_v"], 3.95)
+    batt_pct = int(data.get("batt_pct") if data.get("batt_pct") is not None else (
+        data.get("battery_pct") if data.get("battery_pct") is not None else max(0, min(100, (batt_v - 3.2) / (4.15 - 3.2) * 100))
+    ))
 
     timestamp = now_iso()
 
-    # 7. Verificación de Geocerca (Polígono/Rectángulo o Radio)
+    # 7. Verificación de Geocerca (Ray-Casting sobre polígono editable + franjas de distancia)
     conn = get_db()
     cur = conn.cursor()
+    cur.execute("SELECT status, cow_name FROM collars WHERE collar_id = ?", (collar_id,))
+    prev_cow = cur.fetchone()
+    prev_status = prev_cow["status"] if prev_cow else None
+    cow_name = prev_cow["cow_name"] if prev_cow and prev_cow["cow_name"] else f"Vaca {collar_id}"
+
     cur.execute("SELECT center_lat, center_lng, radius_meters, polygon_json FROM geofences WHERE is_active = 1 LIMIT 1")
     geo = cur.fetchone()
     is_violation = 0
-    if geo and not is_point_inside_geofence(lat, lng, geo):
-        is_violation = 1
+    dist_center = 0.0
+    alert_band = "normal"
+    if geo:
+        dist_center = haversine_distance(lat, lng, geo["center_lat"], geo["center_lng"])
+        poly = None
+        if geo["polygon_json"]:
+            try:
+                poly = json.loads(geo["polygon_json"])
+            except Exception:
+                poly = None
+        if poly and len(poly) >= 3:
+            if not point_in_polygon(lat, lng, poly):
+                is_violation = 1
+        elif dist_center > geo["radius_meters"]:
+            is_violation = 1
 
-    # 8. Guardar en Base de Datos
+        if is_violation:
+            extra_m = max(0.0, dist_center - float(geo["radius_meters"] or 70.0))
+            alert_band = "critico_robo" if extra_m >= 50.0 else "advertencia_borde"
+
+    # 8. Guardar en Base de Datos Local
     cur.execute("""
     INSERT INTO telemetry (
         collar_id, timestamp, latitude, longitude, altitude, speed_kmh,
@@ -204,29 +311,100 @@ def ingest_telemetry_payload(payload):
         last_lng = excluded.last_lng,
         battery_pct = excluded.battery_pct,
         battery_v = excluded.battery_v
-    """, (collar_id, f"Vaca {collar_id}", final_status, timestamp, lat, lng, batt_pct, batt_v))
+    """, (collar_id, cow_name, final_status, timestamp, lat, lng, batt_pct, batt_v))
 
-    # 9. Crear Alertas si amerita
+    # 9. Crear Alertas por Franjas de Riesgo
+    generated_alerts = []
     if is_violation:
+        if alert_band == "critico_robo":
+            msg = f"¡URGENTE (Nivel Crítico)! {cow_name} ({collar_id}) está muy lejos del potrero ({round(dist_center, 1)} m). Posible robo o fuga."
+            lvl = "danger"
+        else:
+            msg = f"¡ALERTA DE CERCO! {cow_name} ({collar_id}) cruzó el límite del potrero ({round(dist_center, 1)} m del centro)."
+            lvl = "danger"
         cur.execute("""
         INSERT INTO alerts (collar_id, alert_type, level, message, timestamp)
-        VALUES (?, 'GEOFENCE', 'danger', ?, ?)
-        """, (collar_id, f"¡ALERTA DE SEGURIDAD! El animal {collar_id} ha salido del potrero delimitado.", timestamp))
+        VALUES (?, 'GEOFENCE', ?, ?, ?)
+        """, (collar_id, lvl, msg, timestamp))
+        generated_alerts.append({
+            "id": cur.lastrowid, "collar_id": collar_id, "cow_name": cow_name,
+            "alert_type": "GEOFENCE", "level": lvl, "band": alert_band,
+            "message": msg, "timestamp": timestamp, "lat": lat, "lng": lng,
+            "maps_url": f"https://www.google.com/maps?q={lat},{lng}"
+        })
 
     if batt_pct < 20:
+        msg = f"Batería crítica en collar {collar_id} ({batt_pct}% - {batt_v:.2f}V). Recargar pronto."
         cur.execute("""
         INSERT INTO alerts (collar_id, alert_type, level, message, timestamp)
         VALUES (?, 'BATTERY_LOW', 'warning', ?, ?)
-        """, (collar_id, f"Batería baja en collar {collar_id} ({batt_pct}% - {batt_v:.2f}V). Recargar pronto.", timestamp))
+        """, (collar_id, msg, timestamp))
+        generated_alerts.append({
+            "id": cur.lastrowid, "collar_id": collar_id, "cow_name": cow_name,
+            "alert_type": "BATTERY_LOW", "level": "warning", "band": "bateria_critica",
+            "message": msg, "timestamp": timestamp, "lat": lat, "lng": lng,
+            "maps_url": f"https://www.google.com/maps?q={lat},{lng}"
+        })
 
-    if motion > 2.0:
+    if motion > 2.0 or activity == "Agitado":
+        msg = f"Agitación brusca detectada en {cow_name} ({collar_id}) — Posible celo, parto o susto."
         cur.execute("""
         INSERT INTO alerts (collar_id, alert_type, level, message, timestamp)
         VALUES (?, 'HIGH_ACCEL', 'warning', ?, ?)
-        """, (collar_id, f"Movimiento brusco o posible agitación detectada en {collar_id}.", timestamp))
+        """, (collar_id, msg, timestamp))
+        generated_alerts.append({
+            "id": cur.lastrowid, "collar_id": collar_id, "cow_name": cow_name,
+            "alert_type": "HIGH_ACCEL", "level": "warning", "band": "agitacion_celo",
+            "message": msg, "timestamp": timestamp, "lat": lat, "lng": lng,
+            "maps_url": f"https://www.google.com/maps?q={lat},{lng}"
+        })
 
     conn.commit()
     conn.close()
+
+    # 10. Sincronizar con Firebase (Estado + Telemetría + Eventos de Comportamiento)
+    maps_url = f"https://www.google.com/maps?q={lat},{lng}"
+    collar_doc = {
+        "collar_id": collar_id, "cow_name": cow_name, "status": final_status,
+        "activity": activity, "last_seen": timestamp, "last_lat": lat, "last_lng": lng,
+        "battery_pct": batt_pct, "battery_v": batt_v, "pitch": pitch, "roll": roll,
+        "motion_index": motion, "rssi": rssi, "snr": snr, "gateway_id": gateway_id,
+        "is_geofence_violation": bool(is_violation), "distance_to_center_m": round(dist_center, 1),
+        "maps_url": maps_url
+    }
+    telemetry_doc = {
+        "collar_id": collar_id, "cow_name": cow_name, "timestamp": timestamp,
+        "latitude": lat, "longitude": lng, "altitude": alt, "speed_kmh": speed,
+        "satellites": sats, "pitch": pitch, "roll": roll, "motion_index": motion,
+        "activity": activity, "battery_v": batt_v, "battery_pct": batt_pct,
+        "rssi": rssi, "snr": snr, "gateway_id": gateway_id,
+        "is_geofence_violation": bool(is_violation)
+    }
+    is_specific_behavior = bool(
+        generated_alerts or activity in ["Agitado", "Pastando", "Rumia"] or (prev_status != final_status)
+    )
+    behavior_event = {
+        "collar_id": collar_id, "cow_name": cow_name, "activity": activity,
+        "status": final_status, "previous_status": prev_status or "Inicial",
+        "alert_band": alert_band, "timestamp": timestamp, "lat": lat, "lng": lng,
+        "maps_url": maps_url, "trigger_reason": "alert" if generated_alerts else "behavior_update"
+    } if is_specific_behavior else None
+
+    fb_res = firebase_mgr.push_telemetry_event(
+        collar_doc, telemetry_doc, alert_records=generated_alerts, behavior_event=behavior_event
+    )
+
+    # 11. Enviar directo al Vaquero vía SSE y Webhook saliente si aplica
+    live_event = {
+        "collar": collar_doc,
+        "alerts": generated_alerts,
+        "behavior_event": behavior_event,
+        "firebase": fb_res,
+        "timestamp": timestamp
+    }
+    broadcast_sse_event("cowlar_update", live_event)
+    if generated_alerts or (prev_status and prev_status != final_status):
+        fire_outbound_webhook(live_event)
 
     return {
         "status": "success",
@@ -234,6 +412,9 @@ def ingest_telemetry_payload(payload):
         "collar_id": collar_id,
         "activity": activity,
         "is_geofence_violation": bool(is_violation),
+        "distance_to_center_m": round(dist_center, 1),
+        "firebase": fb_res,
+        "alerts_triggered": len(generated_alerts),
         "timestamp": timestamp
     }
 
@@ -369,6 +550,105 @@ class CowlarRequestHandler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json(mqtt_mgr.get_status())
             return self.send_json({"connected": False, "status_text": "Gestor MQTT no inicializado"})
 
+        # 6b. API: Estado de Firebase
+        elif path == "/api/firebase/status":
+            return self.send_json(firebase_mgr.get_status())
+
+        # 6c. API: Flujo en tiempo real al vaquero (Server-Sent Events)
+        elif path == "/api/events/stream":
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.send_header('Cache-Control', 'no-cache')
+            self.send_header('Connection', 'keep-alive')
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.end_headers()
+
+            q = queue.Queue(maxsize=50)
+            with _sse_lock:
+                _sse_clients.append(q)
+            try:
+                welcome = f"event: connected\ndata: {json.dumps({'status': 'live', 'firebase': firebase_mgr.get_status()})}\n\n".encode("utf-8")
+                self.wfile.write(welcome)
+                self.wfile.flush()
+                while True:
+                    try:
+                        msg = q.get(timeout=20)
+                        self.wfile.write(msg)
+                        self.wfile.flush()
+                    except queue.Empty:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+            except Exception:
+                pass
+            finally:
+                with _sse_lock:
+                    if q in _sse_clients:
+                        _sse_clients.remove(q)
+            return
+
+        # 6d. API: Matriz horaria y franjas del día + eventos de celo
+        elif path == "/api/behavior/timeline":
+            collar_id = query.get("collar_id", ["ALL"])[0]
+            conn = get_db()
+            cur = conn.cursor()
+            if collar_id and collar_id != "ALL":
+                cur.execute("""
+                SELECT timestamp, collar_id, activity, pitch, motion_index, is_geofence_violation
+                FROM telemetry WHERE collar_id = ? ORDER BY id DESC LIMIT 300
+                """, (collar_id,))
+            else:
+                cur.execute("""
+                SELECT timestamp, collar_id, activity, pitch, motion_index, is_geofence_violation
+                FROM telemetry ORDER BY id DESC LIMIT 300
+                """)
+            rows = [dict(r) for r in cur.fetchall()]
+
+            cur.execute("""
+            SELECT timestamp, collar_id, alert_type, message
+            FROM alerts WHERE alert_type = 'HIGH_ACCEL' ORDER BY id DESC LIMIT 20
+            """)
+            estrus_events = [dict(r) for r in cur.fetchall()]
+            conn.close()
+
+            slots = {
+                "Madrugada (00-06)": {"Pastando": 0, "Rumia": 0, "Reposo": 0, "Caminando": 0, "Agitado": 0},
+                "Mañana (06-12)":    {"Pastando": 0, "Rumia": 0, "Reposo": 0, "Caminando": 0, "Agitado": 0},
+                "Tarde (12-18)":     {"Pastando": 0, "Rumia": 0, "Reposo": 0, "Caminando": 0, "Agitado": 0},
+                "Noche (18-24)":     {"Pastando": 0, "Rumia": 0, "Reposo": 0, "Caminando": 0, "Agitado": 0},
+            }
+            act_counts = {"Pastando": 0, "Rumia": 0, "Reposo": 0, "Caminando": 0, "Agitado": 0}
+            for r in rows:
+                act = r.get("activity") or "Reposo"
+                if act not in act_counts:
+                    act = "Reposo"
+                act_counts[act] += 1
+                ts = str(r.get("timestamp") or "")
+                hour = 12
+                try:
+                    if " " in ts:
+                        hour = int(ts.split(" ")[1].split(":")[0])
+                except Exception:
+                    hour = 12
+                if hour < 6:
+                    slot = "Madrugada (00-06)"
+                elif hour < 12:
+                    slot = "Mañana (06-12)"
+                elif hour < 18:
+                    slot = "Tarde (12-18)"
+                else:
+                    slot = "Noche (18-24)"
+                slots[slot][act] += 1
+
+            total_samples = max(1, sum(act_counts.values()))
+            hours_summary = {k: round((v / total_samples) * 24.0, 1) for k, v in act_counts.items()}
+            return self.send_json({
+                "collar_id": collar_id,
+                "total_samples": sum(act_counts.values()),
+                "hours_summary": hours_summary,
+                "slots": slots,
+                "estrus_events": estrus_events
+            })
+
         # 7. API: CSV Export
         elif path == "/api/export/csv":
             conn = get_db()
@@ -461,6 +741,11 @@ class CowlarRequestHandler(http.server.SimpleHTTPRequestHandler):
 
         # 1. THE THINGS NETWORK (TTN) WEBHOOK / UPLINK INGESTION
         if path in ["/api/ttn/webhook", "/api/uplink"]:
+            expected_secret = os.environ.get("TTN_WEBHOOK_SECRET", "").strip()
+            if expected_secret:
+                provided = (self.headers.get("X-Webhook-Secret") or self.headers.get("Authorization") or "").replace("Bearer ", "").strip()
+                if provided != expected_secret:
+                    return self.send_json({"error": "Unauthorized webhook secret"}, 401)
             result = ingest_telemetry_payload(payload)
             return self.send_json(result)
 
@@ -477,98 +762,75 @@ class CowlarRequestHandler(http.server.SimpleHTTPRequestHandler):
             cur.execute("UPDATE alerts SET is_resolved = 1 WHERE id = ?", (alert_id,))
             conn.commit()
             conn.close()
+            broadcast_sse_event("alert_resolved", {"id": alert_id})
             return self.send_json({"status": "resolved", "id": alert_id})
 
-        # 4. UPDATE GEOFENCE
+        # 4. UPDATE GEOFENCE (soporta polígono/rectángulo editable por el usuario)
         elif path == "/api/geofence":
-            bounds = payload.get("bounds")
-            req_polygon = payload.get("polygon")
+            custom_poly = payload.get("polygon")
+            name = payload.get("name", "Potrero Editado por Usuario")
 
-            if bounds and all(k in bounds for k in ("north", "south", "east", "west")):
-                south = min(float(bounds["south"]), float(bounds["north"]))
-                north = max(float(bounds["south"]), float(bounds["north"]))
-                west = min(float(bounds["west"]), float(bounds["east"]))
-                east = max(float(bounds["west"]), float(bounds["east"]))
-                polygon = [
-                    [north, west],
-                    [north, east],
-                    [south, east],
-                    [south, west],
-                    [north, west],
-                ]
-            elif isinstance(req_polygon, list) and len(req_polygon) >= 3:
-                south, north, west, east = get_polygon_bounds(req_polygon)
-                polygon = [
-                    [north, west],
-                    [north, east],
-                    [south, east],
-                    [south, west],
-                    [north, west],
-                ]
+            if isinstance(custom_poly, list) and len(custom_poly) >= 3:
+                polygon = [[float(p[0]), float(p[1])] for p in custom_poly]
+                if polygon[0] != polygon[-1]:
+                    polygon.append(list(polygon[0]))
+                lats = [p[0] for p in polygon[:-1]]
+                lngs = [p[1] for p in polygon[:-1]]
+                center_lat = sum(lats) / len(lats)
+                center_lng = sum(lngs) / len(lngs)
+                radius = max(haversine_distance(center_lat, center_lng, p[0], p[1]) for p in polygon[:-1])
+                paddock_size = round(radius * 1.414, 1)
             else:
                 center_lat = float(payload.get("center_lat", -0.3245))
                 center_lng = float(payload.get("center_lng", -78.4520))
+                radius = float(payload.get("radius_meters", 70.0))
                 paddock_size = float(payload.get("paddock_size_meters", 100.0))
                 delta = (paddock_size / 2.0) / 111320.0
-                north, south = center_lat + delta, center_lat - delta
-                east, west = center_lng + delta, center_lng - delta
                 polygon = [
-                    [north, west],
-                    [north, east],
-                    [south, east],
-                    [south, west],
-                    [north, west],
+                    [center_lat + delta, center_lng - delta],
+                    [center_lat + delta, center_lng + delta],
+                    [center_lat - delta, center_lng + delta],
+                    [center_lat - delta, center_lng - delta],
+                    [center_lat + delta, center_lng - delta]
                 ]
-
-            center_lat = (north + south) / 2.0
-            center_lng = (east + west) / 2.0
-            width_m = round(haversine_distance(center_lat, west, center_lat, east), 1)
-            height_m = round(haversine_distance(south, center_lng, north, center_lng), 1)
-            radius = round(haversine_distance(center_lat, center_lng, north, east), 1)
-            paddock_size = round(max(width_m, height_m), 1)
-            name = payload.get("name") or f"Potrero ({int(round(width_m))} × {int(round(height_m))} m)"
 
             conn = get_db()
             cur = conn.cursor()
             cur.execute("""
-            UPDATE geofences
+            UPDATE geofences 
             SET name = ?, center_lat = ?, center_lng = ?, radius_meters = ?, paddock_size_meters = ?, polygon_json = ?
             WHERE is_active = 1
             """, (name, center_lat, center_lng, radius, paddock_size, json.dumps(polygon)))
-            if cur.rowcount == 0:
-                cur.execute("""
-                INSERT INTO geofences (name, center_lat, center_lng, radius_meters, paddock_size_meters, polygon_json, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, 1)
-                """, (name, center_lat, center_lng, radius, paddock_size, json.dumps(polygon)))
-
-            # Re-evaluar estado de los collares respecto a la nueva geocerca
-            cur.execute("""
-            SELECT c.collar_id, c.status, c.last_lat, c.last_lng,
-                   (SELECT activity FROM telemetry t WHERE t.collar_id = c.collar_id ORDER BY t.id DESC LIMIT 1) AS last_activity
-            FROM collars c
-            """)
-            for row in cur.fetchall():
-                if row["last_lat"] is None or row["last_lng"] is None:
-                    continue
-                inside = is_point_inside_polygon(row["last_lat"], row["last_lng"], polygon)
-                if inside and row["status"] == "Alerta: Fuera de Zona":
-                    cur.execute("UPDATE collars SET status = ? WHERE collar_id = ?", (row["last_activity"] or "Pastando", row["collar_id"]))
-                elif not inside and row["status"] != "Alerta: Fuera de Zona":
-                    cur.execute("UPDATE collars SET status = 'Alerta: Fuera de Zona' WHERE collar_id = ?", (row["collar_id"],))
-
             conn.commit()
             conn.close()
-            return self.send_json({
-                "status": "updated",
+
+            geo_doc = {
                 "name": name,
                 "center_lat": center_lat,
                 "center_lng": center_lng,
-                "radius_meters": radius,
+                "radius_meters": round(radius, 1),
                 "paddock_size_meters": paddock_size,
-                "width_meters": width_m,
-                "height_meters": height_m,
-                "polygon": polygon
-            })
+                "polygon": polygon,
+                "updated_at": now_iso()
+            }
+            firebase_mgr.push_geofence(geo_doc)
+            broadcast_sse_event("geofence_updated", geo_doc)
+            return self.send_json({"status": "updated", **geo_doc})
+
+        # 4b. CONFIGURACIÓN Y PRUEBA DE FIREBASE
+        elif path == "/api/firebase/config":
+            st = firebase_mgr.reload(payload)
+            return self.send_json({"status": "saved", "firebase": st})
+
+        elif path == "/api/firebase/test":
+            res = firebase_mgr.test_connection()
+            return self.send_json(res, status=200 if res.get("ok") else 400)
+
+        # 4c. VERIFICACIÓN DE PIN ADMINISTRADOR (Roles Vaquero vs Admin)
+        elif path == "/api/admin/verify":
+            expected_pin = os.environ.get("COWLAR_ADMIN_PIN", "1234").strip()
+            pin = str(payload.get("pin", "")).strip()
+            return self.send_json({"ok": pin == expected_pin})
 
         # 5. CONFIGURACIÓN MQTT
         elif path == "/api/mqtt/config":
@@ -608,31 +870,18 @@ class CowlarRequestHandler(http.server.SimpleHTTPRequestHandler):
         cur.execute("SELECT * FROM collars WHERE collar_id = ?", (collar_id,))
         cow = cur.fetchone()
         
-        cur.execute("SELECT center_lat, center_lng, radius_meters, polygon_json FROM geofences WHERE is_active = 1 LIMIT 1")
+        cur.execute("SELECT center_lat, center_lng, radius_meters FROM geofences WHERE is_active = 1 LIMIT 1")
         geo = cur.fetchone()
         center_lat = geo["center_lat"] if geo else -0.3245
         center_lng = geo["center_lng"] if geo else -78.4520
-        poly_bounds = None
-        if geo and geo["polygon_json"]:
-            try:
-                poly = json.loads(geo["polygon_json"])
-                if isinstance(poly, list) and len(poly) >= 3:
-                    poly_bounds = get_polygon_bounds(poly)
-            except Exception:
-                poly_bounds = None
 
         current_lat = cow["last_lat"] if cow and cow["last_lat"] else center_lat
         current_lng = cow["last_lng"] if cow and cow["last_lng"] else center_lng
         current_batt_v = cow["battery_v"] if cow and cow["battery_v"] else 3.98
 
         if scenario == "escape":
-            if poly_bounds:
-                _, max_lat, _, max_lng = poly_bounds
-                new_lat = max_lat + 0.00025
-                new_lng = max_lng + 0.00025
-            else:
-                new_lat = center_lat + 0.00110
-                new_lng = center_lng + 0.00115
+            new_lat = center_lat + 0.00110
+            new_lng = center_lng + 0.00115
             pitch = -10.0
             roll = 5.0
             motion = 1.1
@@ -661,16 +910,10 @@ class CowlarRequestHandler(http.server.SimpleHTTPRequestHandler):
             r = random.random()
             new_lat = current_lat + random.uniform(-0.00005, 0.00005)
             new_lng = current_lng + random.uniform(-0.00005, 0.00005)
-            if geo and not is_point_inside_geofence(new_lat, new_lng, geo):
-                if poly_bounds:
-                    min_lat, max_lat, min_lng, max_lng = poly_bounds
-                    lat_margin = (max_lat - min_lat) * 0.2
-                    lng_margin = (max_lng - min_lng) * 0.2
-                    new_lat = random.uniform(min_lat + lat_margin, max_lat - lat_margin)
-                    new_lng = random.uniform(min_lng + lng_margin, max_lng - lng_margin)
-                else:
-                    new_lat = center_lat + random.uniform(-0.0001, 0.0001)
-                    new_lng = center_lng + random.uniform(-0.0001, 0.0001)
+            dist_to_center = haversine_distance(new_lat, new_lng, center_lat, center_lng)
+            if dist_to_center > 45:
+                new_lat = center_lat + random.uniform(-0.0001, 0.0001)
+                new_lng = center_lng + random.uniform(-0.0001, 0.0001)
 
             if r < 0.60:
                 activity = "Pastando"
@@ -732,6 +975,7 @@ class CowlarRequestHandler(http.server.SimpleHTTPRequestHandler):
 def run_server():
     global mqtt_mgr
     init_db()
+    hydrate_from_firebase()
 
     # Inicializar cliente MQTT en segundo plano
     mqtt_mgr = TTNMqttManager(ingest_telemetry_payload)

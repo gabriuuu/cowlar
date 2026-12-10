@@ -1,2 +1,5 @@
 # Cowlar — Dependencias de Python
-# Servidor 100% autónomo con librería estándar de Python 3
+# El servidor corre localmente sin librerias externas;
+# en la nube (Render / Cloud Run) instala soporte ligero para Cloud Firestore.
+requests>=2.31.0
+google-auth>=2.28.0
